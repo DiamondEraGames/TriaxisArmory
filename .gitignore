@@ -1,0 +1,16 @@
+# Unreal build output
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+
+# Python
+__pycache__/
+*.pyc
+
+# .NET (Unity/CoreTests)
+bin/
+obj/
+
+# Release builds
+dist/

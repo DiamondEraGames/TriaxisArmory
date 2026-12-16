@@ -1,0 +1,16 @@
+schema_version = "1.1.0"
+
+id = "triaxis_armory"
+version = "1.1.0"
+name = "TriaxisArmory"
+tagline = "Unreal and Unity weapons, ready to animate on ARP and Rigify"
+maintainer = "Diamond Era Games"
+type = "add-on"
+tags = ["Animation", "Import-Export", "Rigging"]
+
+blender_version_min = "4.4.0"
+
+license = ["SPDX:GPL-3.0-or-later"]
+
+[permissions]
+files = "Read game engine exports, copy textures and save the .blend"

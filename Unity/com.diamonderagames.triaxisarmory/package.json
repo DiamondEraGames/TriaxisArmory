@@ -1,0 +1,26 @@
+{
+  "name": "com.diamonderagames.triaxisarmory",
+  "version": "1.1.0",
+  "displayName": "TriaxisArmory",
+  "description": "Send weapons and attachments from Unity to Blender, ready to animate: each weapon at the origin with its own action, attachments sorted by kind around every weapon, Unhide All, and Assign Rig for Auto-Rig Pro, Rigify, Mixamo and Meshy characters. Project window > right-click > TriaxisArmory. Needs Blender 4.4 or newer.",
+  "unity": "2022.3",
+  "dependencies": {
+    "com.unity.modules.imageconversion": "1.0.0"
+  },
+  "author": {
+    "name": "Diamond Era Games",
+    "url": "https://github.com/DiamondEraGames"
+  },
+  "documentationUrl": "https://github.com/DiamondEraGames/TriaxisArmory",
+  "licensesUrl": "https://github.com/DiamondEraGames/TriaxisArmory/blob/main/LICENSE",
+  "license": "GPL-3.0-or-later",
+  "keywords": [
+    "blender",
+    "animation",
+    "weapons",
+    "attachments",
+    "auto-rig pro",
+    "rigify",
+    "mixamo"
+  ]
+}
