@@ -13,7 +13,7 @@ Send weapons and attachments from **Unreal Engine 5** or **Unity** to **Blender*
   Unreal Mannequin and any other rig with hand bones. Switch hands at any frame without the weapon jumping.
 - Export again whenever a mesh changes: everything updates in place and your animation, placements and rig setup stay.
 
-<p align="center"><img src="docs/images/unreal-menu.png" width="560" alt="The TriaxisArmory menu in Unreal's Content Browser"></p>
+<p align="center"><img src="docs/images/unreal-content-browser-menu.png" width="560" alt="The TriaxisArmory menu in Unreal's Content Browser"></p>
 
 ## Requirements
 
