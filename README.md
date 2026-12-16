@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/images/icon.png" width="96" alt="TriaxisArmory"></p>
+<p align="center"><img src="docs/images/logo.png" width="520" alt="TriaxisArmory: a rifle and its attachments, for Blender, Unity and Unreal Engine"></p>
 
 # TriaxisArmory
 
