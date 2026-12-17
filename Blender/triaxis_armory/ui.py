@@ -479,7 +479,7 @@ class TRIAXIS_PT_rig(bpy.types.Panel):
         width = _width(context)
         if st.rig is None:
             _wrapped(layout, "To animate with a character: import or append your rig and character mesh into this "
-                             "file (Auto-Rig Pro, Rigify, Unreal Mannequin, Mixamo, Meshy or any rig with hand "
+                             "file (Auto-Rig Pro, Rigify, Unreal Mannequin, Mixamo or any rig with hand "
                              "bones), click the rig's armature, then:", width, icon="INFO")
             row = layout.row()
             row.scale_y = 1.4
@@ -542,7 +542,7 @@ class TRIAXIS_PT_help(bpy.types.Panel):
             "behind, lasers and lights to the right, other to the left.",
             "4. Move attachments onto their weapon by hand. The eye buttons switch each one on or off.",
             "5. Unhide All shows everything at once for moving many things together.",
-            "6. Import your character (Auto-Rig Pro, Rigify, Unreal Mannequin, Mixamo, Meshy or any rig with hand "
+            "6. Import your character (Auto-Rig Pro, Rigify, Unreal Mannequin, Mixamo or any rig with hand "
             "bones), click its armature, Assign Rig: the weapon goes in the right hand. Weapon Follows switches hands "
             "without a jump on the current frame.",
             "7. Exporting the same assets again updates them here and keeps your work.",

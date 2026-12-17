@@ -9,7 +9,7 @@ Send weapons and attachments from **Unreal Engine 5** or **Unity** to **Blender*
 - Export attachments the same way: scopes, lasers/lights, underbarrels, stocks, grips, muzzles and anything else.
   Every weapon in the file gets a copy of each one, laid out around it by kind, ready to move into place.
 - In Blender, pick a weapon's action (or click it in the list) and that weapon shows, with its attachments.
-- **Assign Rig** puts the weapon in your character's right hand. It works with Auto-Rig Pro, Rigify, Mixamo, Meshy, the
+- **Assign Rig** puts the weapon in your character's right hand. It works with Auto-Rig Pro, Rigify, Mixamo, the
   Unreal Mannequin and any other rig with hand bones. Switch hands at any frame without the weapon jumping.
 - Export again whenever a mesh changes: everything updates in place and your animation, placements and rig setup stay.
 
@@ -32,7 +32,7 @@ Downloads are on the [Releases](https://github.com/DiamondEraGames/TriaxisArmory
 
 ### Unreal Engine
 
-1. Unzip `TriaxisArmory-Unreal-1.1.0.zip` into your project's `Plugins` folder, so you get
+1. Unzip `TriaxisArmory-Unreal-1.1.1.zip` into your project's `Plugins` folder, so you get
    `YourProject/Plugins/TriaxisArmory/TriaxisArmory.uplugin`. Or copy the `Unreal/TriaxisArmory` folder from this
    repository there.
 2. Open the project. The release zip includes Windows binaries for Unreal Engine 5.8. For any other 5.x version, your
@@ -44,16 +44,16 @@ Downloads are on the [Releases](https://github.com/DiamondEraGames/TriaxisArmory
 Window > Package Manager > **+** > *Add package from git URL...* and paste:
 
 ```
-https://github.com/DiamondEraGames/TriaxisArmory.git?path=Unity/com.diamonderagames.triaxisarmory#v1.1.0
+https://github.com/DiamondEraGames/TriaxisArmory.git?path=Unity/com.diamonderagames.triaxisarmory#v1.1.1
 ```
 
-Or download `com.diamonderagames.triaxisarmory-1.1.0.tgz` and use *Add package from tarball...*.
+Or download `com.diamonderagames.triaxisarmory-1.1.1.tgz` and use *Add package from tarball...*.
 
 ### Blender (optional)
 
 Only needed if you want exports to arrive in a Blender **you** opened (otherwise the engine opens Blender for you).
 Either click **Install in This Blender** in the add-on's Setup panel once, or install
-`triaxis_armory-1.1.0.zip` with Edit > Preferences > Get Extensions > Install from Disk.
+`triaxis_armory-1.1.1.zip` with Edit > Preferences > Get Extensions > Install from Disk.
 
 ## Quick start
 
@@ -99,10 +99,9 @@ TriaxisArmory never adds keyframes for you.
 ## Supported characters
 
 Auto-Rig Pro (including Quick Rig and its game-engine exports), Rigify, Mixamo (any `mixamorig` prefix, or none),
-Meshy (all skeleton templates), the Unreal Mannequin, Unity Humanoid, 3ds Max Biped, Maya HumanIK, Character Creator,
-Daz, and any armature whose hand bones are named like hands (`hand_r`, `RightHand`, `R_Hand`, ...). FBX and glTF
-imports work as they come, Y-up rotation and 0.01 scale included. If the hand bones have unusual names, the Rig panel
-lets you pick them.
+the Unreal Mannequin, Unity Humanoid, 3ds Max Biped, Maya HumanIK, Character Creator, Daz, and any armature whose
+hand bones are named like hands (`hand_r`, `RightHand`, `R_Hand`, ...). FBX and glTF imports work as they come, Y-up
+rotation and 0.01 scale included. If the hand bones have unusual names, the Rig panel lets you pick them.
 
 ## Tips
 

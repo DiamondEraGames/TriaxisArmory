@@ -1,7 +1,7 @@
 # TriaxisArmory
 
-Send weapons and attachments from Unreal Engine 5 to Blender, ready to animate on an Auto-Rig Pro, Rigify, Mixamo,
-Meshy or any other character with hand bones. A Unity version (the package `com.diamonderagames.triaxisarmory`) uses
+Send weapons and attachments from Unreal Engine 5 to Blender, ready to animate on an Auto-Rig Pro, Rigify, Mixamo
+or any other character with hand bones. A Unity version (the package `com.diamonderagames.triaxisarmory`) uses
 the same Blender add-on.
 
 - **Unreal side:** an editor plugin. Right-click meshes in the Content Browser > **TriaxisArmory**.
@@ -82,9 +82,9 @@ Every button explains itself in its tooltip.
 ## 4. Animating with a character
 
 1. Import or append your character (mesh and rig) into the `.blend`: Auto-Rig Pro (also Quick Rig and ARP's
-   game-engine exports), Rigify (the generated rig, not the metarig), the Unreal Mannequin, Mixamo, Meshy (any of its
-   skeletons), Unity Humanoid, Biped, HumanIK, Character Creator, Daz, or any armature with hand bones; FBX and glTF
-   imports work as they come (no need to apply their rotation or scale first).
+   game-engine exports), Rigify (the generated rig, not the metarig), the Unreal Mannequin, Mixamo, Unity Humanoid,
+   Biped, HumanIK, Character Creator, Daz, or any armature with hand bones; FBX and glTF imports work as they come (no
+   need to apply their rotation or scale first).
 2. Click the rig's armature, then **Assign Rig**. The weapon goes into the right hand, grip in the palm, barrel along
    the character's front. The rig itself is not changed: the weapon hangs on its own small armature
    (*TA_WeaponControl*) that follows the hand. If the hand bones have unusual names, the Rig panel asks you to pick

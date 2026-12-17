@@ -5,7 +5,7 @@ Send your weapons and attachments from Unity to Blender, ready to animate:
 - every weapon at the origin, each with its own action in Blender's Action Editor (no keyframes are added);
 - attachments sorted by kind around every weapon (scopes above, muzzles in front, and so on);
 - **Unhide All** to see and move everything at once;
-- **Assign Rig** puts the weapons in your character's hand: Auto-Rig Pro, Rigify, Mixamo, Meshy, the Unreal Mannequin
+- **Assign Rig** puts the weapons in your character's hand: Auto-Rig Pro, Rigify, Mixamo, the Unreal Mannequin
   and other rigs with hand bones.
 
 It uses the same Blender add-on as TriaxisArmory for Unreal Engine 5, so a .blend can take weapons from both.
@@ -17,10 +17,10 @@ Needs Unity 2022.3 or newer and Blender 4.4 or newer (Windows; macOS and Linux w
 Window > Package Manager > **+** > *Add package from git URL...* and paste
 
 ```
-https://github.com/DiamondEraGames/TriaxisArmory.git?path=Unity/com.diamonderagames.triaxisarmory#v1.1.0
+https://github.com/DiamondEraGames/TriaxisArmory.git?path=Unity/com.diamonderagames.triaxisarmory#v1.1.1
 ```
 
-Or download `com.diamonderagames.triaxisarmory-1.1.0.tgz` from the
+Or download `com.diamonderagames.triaxisarmory-1.1.1.tgz` from the
 [Releases](https://github.com/DiamondEraGames/TriaxisArmory/releases) page and use *Add package from tarball...* (or
 *Add package from disk...* and pick this folder's `package.json`). Nothing has to be installed in Blender: Unity starts
 Blender with the add-on itself.

@@ -54,7 +54,7 @@ namespace DiamondEraGames.TriaxisArmory
             Entry("Weapons list / Action Editor", "Click a weapon, or pick its action in the Action Editor: that weapon shows, the others hide. A copy of an action (AKM_Reload) still shows the AKM.");
             Entry("Unhide All", "Shows every weapon and attachment at once, so you can select and move many together. Show Active Weapon Only goes back.");
             Entry("Attachments", "Switch each attachment or a whole kind on or off. Reset Attachment Places puts moved attachments back.");
-            Entry("Assign Rig", "Import your character, click its armature, then Assign Rig: the weapon goes into the right hand. Works with Auto-Rig Pro, Rigify, Mixamo, Meshy, the Unreal Mannequin and other rigs with hand bones.");
+            Entry("Assign Rig", "Import your character, click its armature, then Assign Rig: the weapon goes into the right hand. Works with Auto-Rig Pro, Rigify, Mixamo, the Unreal Mannequin and other rigs with hand bones.");
             Entry("Weapon Follows", "Right Hand, Left Hand or Free (the character's root). Switching never makes the weapon jump and adds no keys.");
             Entry("Put Weapon in Hand", "Moves the grip back into the palm, barrel forward.");
             Entry("Remove Rig", "Takes the weapons out of the hand; the character keeps its animation.");

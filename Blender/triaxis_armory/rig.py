@@ -1,4 +1,4 @@
-"""Assign Rig: the weapons go into a character's hand (Auto-Rig Pro, Rigify, Unreal Mannequin, Mixamo, Meshy or any
+"""Assign Rig: the weapons go into a character's hand (Auto-Rig Pro, Rigify, Unreal Mannequin, Mixamo or any
 armature with hand bones), without changing the rig itself.
 
 The weapon control's bone gets three Child Of constraints (right hand, left hand, the rig's root); one is on at a time
@@ -105,7 +105,7 @@ def _guess_root(bones):
 
 
 def _mixamo_prefix(names):
-    """'mixamorig:', 'mixamorig1:'... or '' (Mixamo names without a prefix, as Meshy writes them), else None."""
+    """'mixamorig:', 'mixamorig1:'... or '' (Mixamo names without a prefix), else None."""
     for name in names:
         match = _MIXAMO_RE.match(name)
         if match:
@@ -146,7 +146,7 @@ def detect(rig_obj):
         kind, table = "UE", _UE
     elif "hand.R" in names and "forearm.R" in names and not any(n.startswith(("DEF-", "ORG-", "MCH-")) for n in names):
         # Rigify's metarig names. Only a real metarig (bones with Rigify types) can be generated; an imported skeleton
-        # with these names (Meshy's blender_rigify_basic_human) is just an armature.
+        # with these names is just an armature.
         kind, table = ("RIGIFY_METARIG" if _has_rigify_types(rig_obj) else "GENERIC"), _METARIG
     else:
         kind, table = "GENERIC", ((), (), ())

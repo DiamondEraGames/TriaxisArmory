@@ -12,11 +12,11 @@ Panel: 3D View > Sidebar (N) > TriaxisArmory.
 bl_info = {
     "name": "TriaxisArmory",
     "author": "Diamond Era Games",
-    "version": (1, 1, 0),
+    "version": (1, 1, 1),
     "blender": (4, 4, 0),   # slotted actions: the rig, the control and the weapon share one action
     "location": "3D View > Sidebar (N) > TriaxisArmory",
     "description": "Weapons and attachments from Unreal Engine 5 and Unity: one action per weapon, attachments "
-                   "sorted by kind, Assign Rig for Auto-Rig Pro, Rigify, Mixamo and Meshy rigs",
+                   "sorted by kind, Assign Rig for Auto-Rig Pro, Rigify and Mixamo rigs",
     "category": "Animation",
 }
 
