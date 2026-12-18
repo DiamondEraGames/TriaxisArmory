@@ -17,10 +17,10 @@ Needs Unity 2022.3 or newer and Blender 4.4 or newer (Windows; macOS and Linux w
 Window > Package Manager > **+** > *Add package from git URL...* and paste
 
 ```
-https://github.com/DiamondEraGames/TriaxisArmory.git?path=Unity/com.diamonderagames.triaxisarmory#v1.1.1
+https://github.com/DiamondEraGames/TriaxisArmory.git?path=Unity/com.diamonderagames.triaxisarmory#v1.1.2
 ```
 
-Or download `com.diamonderagames.triaxisarmory-1.1.1.tgz` from the
+Or download `com.diamonderagames.triaxisarmory-1.1.2.tgz` from the
 [Releases](https://github.com/DiamondEraGames/TriaxisArmory/releases) page and use *Add package from tarball...* (or
 *Add package from disk...* and pick this folder's `package.json`). Nothing has to be installed in Blender: Unity starts
 Blender with the add-on itself.

@@ -12,7 +12,7 @@ Panel: 3D View > Sidebar (N) > TriaxisArmory.
 bl_info = {
     "name": "TriaxisArmory",
     "author": "Diamond Era Games",
-    "version": (1, 1, 1),
+    "version": (1, 1, 2),
     "blender": (4, 4, 0),   # slotted actions: the rig, the control and the weapon share one action
     "location": "3D View > Sidebar (N) > TriaxisArmory",
     "description": "Weapons and attachments from Unreal Engine 5 and Unity: one action per weapon, attachments "

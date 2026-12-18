@@ -32,7 +32,7 @@ Downloads are on the [Releases](https://github.com/DiamondEraGames/TriaxisArmory
 
 ### Unreal Engine
 
-1. Unzip `TriaxisArmory-Unreal-1.1.1.zip` into your project's `Plugins` folder, so you get
+1. Unzip `TriaxisArmory-Unreal-1.1.2.zip` into your project's `Plugins` folder, so you get
    `YourProject/Plugins/TriaxisArmory/TriaxisArmory.uplugin`. Or copy the `Unreal/TriaxisArmory` folder from this
    repository there.
 2. Open the project. The release zip includes Windows binaries for Unreal Engine 5.8. For any other 5.x version, your
@@ -44,26 +44,28 @@ Downloads are on the [Releases](https://github.com/DiamondEraGames/TriaxisArmory
 Window > Package Manager > **+** > *Add package from git URL...* and paste:
 
 ```
-https://github.com/DiamondEraGames/TriaxisArmory.git?path=Unity/com.diamonderagames.triaxisarmory#v1.1.1
+https://github.com/DiamondEraGames/TriaxisArmory.git?path=Unity/com.diamonderagames.triaxisarmory#v1.1.2
 ```
 
-Or download `com.diamonderagames.triaxisarmory-1.1.1.tgz` and use *Add package from tarball...*.
+Or download `com.diamonderagames.triaxisarmory-1.1.2.tgz` and use *Add package from tarball...*.
 
 ### Blender (optional)
 
 Only needed if you want exports to arrive in a Blender **you** opened (otherwise the engine opens Blender for you).
 Either click **Install in This Blender** in the add-on's Setup panel once, or install
-`triaxis_armory-1.1.1.zip` with Edit > Preferences > Get Extensions > Install from Disk.
+`triaxis_armory-1.1.2.zip` with Edit > Preferences > Get Extensions > Install from Disk.
 
 ## Quick start
 
 1. **Export weapons.** Select weapon meshes (Unreal: Content Browser; Unity: Project window), right-click >
    **TriaxisArmory > Export Weapons to Blender**, then pick a `.blend` file or type a new name and click **Import Here**.
-2. **Blender opens** with each weapon at the origin. Press **N** and open the **TriaxisArmory** tab.
+2. **Blender opens** with each weapon at the origin and the **Action Editor** where the Timeline usually is. Press
+   **N** and open the **TriaxisArmory** tab.
 3. **Export attachments.** Select attachment meshes > **TriaxisArmory > Export Scopes** (or another kind) > pick the
    same `.blend`. Every weapon gets them, placed around it.
 4. **Add a character.** Import or append your character into the `.blend`, click its armature, then **Assign Rig**.
-5. **Animate.** One action per weapon: pick another weapon's action in the Action Editor to animate that one.
+5. **Animate.** One action per weapon: pick another weapon's action in the Action Editor (whatever is selected) to
+   animate that one.
 
 ## Where attachments go
 

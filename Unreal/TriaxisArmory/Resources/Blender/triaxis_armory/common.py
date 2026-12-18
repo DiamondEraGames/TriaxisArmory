@@ -7,7 +7,7 @@ import time
 import bpy  # type: ignore
 
 ADDON_NAME = "TriaxisArmory"
-ADDON_VERSION = (1, 1, 1)
+ADDON_VERSION = (1, 1, 2)
 LOG_PREFIX = "[TriaxisArmory]"
 
 # (id, label, where it goes, plural for messages). The order of Unreal's menu and of the panel.
@@ -60,6 +60,7 @@ def now_text():
 
 
 P_COLLECTION = "ta_collection"   # on TriaxisArmory's collections: which one it is (a renamed one is still found)
+P_LAYOUT = "ta_action_editor"    # on a scene: 1 = TriaxisArmory gave its file the Action Editor, 0 = layout kept as is
 
 
 def _find_collection(name):

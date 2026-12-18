@@ -576,6 +576,55 @@ def start_empty_file():
         bpy.ops.wm.read_homefile(use_empty=True)
 
 
+def show_action_editor():
+    """A file TriaxisArmory makes opens with the Action Editor where the start-up layout has its Timeline: its action
+    list is where weapons are switched. Switched as the editor's own menu does it (the channel list shows); its size,
+    and every other editor and workspace, stay. Returns how many Timelines became Action Editors."""
+    wm = getattr(bpy.context, "window_manager", None)
+    changed = 0
+    for window in (wm.windows if wm is not None else []):
+        screen = window.screen
+        if screen is None:
+            continue
+        for area in screen.areas:
+            if area.type != "DOPESHEET_EDITOR" or area.ui_type != "TIMELINE":
+                continue
+            override = {"window": window, "screen": screen, "area": area}
+            region = next((r for r in area.regions if r.type == "WINDOW"), None)
+            if region is not None:
+                override["region"] = region
+            try:
+                with bpy.context.temp_override(**override):
+                    area.ui_type = "DOPESHEET"
+                    area.spaces.active.ui_mode = "ACTION"
+                space = area.spaces.active
+                if not space.show_region_channels:
+                    space.show_region_channels = True
+            except (TypeError, RuntimeError, AttributeError) as error:
+                common.log("could not open the Action Editor: {}".format(error))
+                continue
+            changed += 1
+    return changed
+
+
+def _made_by_armory(scene, st):
+    """A file holding only TriaxisArmory's objects (weapons, attachments, sockets, the control): one it made."""
+    objs = list(scene.objects)
+    return bool(objs) and (len(st.weapons) or len(st.attachments)) and \
+        all(o.get(common.P_ROLE) is not None for o in objs)
+
+
+def _layout_once(scene, st, created):
+    """The Action Editor for a file this import made, and once for one an older TriaxisArmory (1.1.1 or before) made.
+    Every import marks the scene, so a file of the user's, or a Timeline the user put back, is never changed again."""
+    if scene.get(common.P_LAYOUT) is not None and not created:
+        return
+    switch = created or _made_by_armory(scene, st)
+    if switch:
+        show_action_editor()
+    scene[common.P_LAYOUT] = 1 if switch else 0
+
+
 def native_path(path):
     """A path from Unreal as Windows writes it: Unreal normalizes a network path to "//server/share/...", which
     Blender would read as "relative to the open .blend" (it neither opens nor saves it)."""
@@ -630,6 +679,7 @@ def run(request):
                                os.path.basename(bpy.data.filepath), bpy.data.version[0], bpy.data.version[1],
                                bpy.app.version_string, bpy.data.version[0], bpy.data.version[1]))
     settings = manifest.get("settings", {})
+    created = False
     blend_file = request.get("blend_file") or ""
     report = {"weapons_new": [], "weapons_updated": [], "attachments_new": [], "attachments_updated": []}
     messages = []
@@ -650,12 +700,14 @@ def run(request):
         if first_error:
             raise ImportError_("Nothing imported: " + first_error)
         os.makedirs(os.path.dirname(blend_file), exist_ok=True)
+        created = True
         _save(blend_file)   # a new file is saved first, so textures can sit next to it with relative paths
     elif blend_file and bpy.data.filepath and common.norm_path(bpy.data.filepath) != common.norm_path(blend_file):
         raise ImportError_("This Blender has {} open, not {}.".format(bpy.data.filepath, blend_file))
 
     scene = bpy.context.scene
     st = state.get(scene)
+    _layout_once(scene, st, created)
     cache = {}
     active = common.view_layer_of(scene).objects.active
     if active is not None and active.mode != "OBJECT":

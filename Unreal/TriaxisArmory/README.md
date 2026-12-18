@@ -20,9 +20,10 @@ the same Blender add-on.
    - Otherwise Blender imports and saves without a window, then opens the file for you.
      (Editor Preferences > Plugins > TriaxisArmory > *Open Blender After Export* turns that last step off.)
 
-In Blender, every weapon sits at the world origin, and every weapon has its **own action** named after it. Pick a
-weapon's action in the **Action Editor** (or click the weapon in the panel's list) and that weapon shows while the
-others hide. No keyframes are added for you. Duplicating an action (for a reload, an idle...) keeps the weapon: a
+In Blender, every weapon sits at the world origin, and every weapon has its **own action** named after it. A new
+file opens with the **Action Editor** where Blender's Timeline usually is. Pick a weapon's action there, whatever is
+selected (or click the weapon in the panel's list), and that weapon shows while the others hide. No keyframes are
+added for you. Duplicating an action (for a reload, an idle...) keeps the weapon: a
 copy of "AKM" shows the AKM.
 
 Weapons with bones arrive as an armature with the mesh skinned to it (the Unreal skeleton, so the magazine, bolt and

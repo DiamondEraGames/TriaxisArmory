@@ -5,6 +5,8 @@
 - Every weapon has its own action, tagged with the weapon (custom property ta_weapon); copies of it (Duplicate in the
   Action Editor) keep the tag. The action on the "holder" (the rig once one is assigned, else the weapon control) says
   which weapon is shown. Picking an action in the Action Editor, or a weapon in the panel's list, switches weapons.
+  The Action Editor shows (and changes) the ACTIVE object's action: a weapon's action picked there switches weapons
+  whichever object is active (the control, the rig, a weapon's armature or mesh, an attachment, a character's mesh).
 - No keyframes are ever made here. The same action goes on the weapon control and on the shown weapon's armature too;
   with Blender's slotted actions (4.4+) each keeps its own channels in it, so one action is one clip for the rig, the
   weapon's place and the weapon's moving parts.
@@ -19,7 +21,8 @@ from . import common, state
 
 UPDATING = False          # set while this module changes things the update callbacks would react to
 MIRROR_PREFIX = "TA "     # NLA tracks copied from the holder onto the weapon control and the shown weapon
-_SEEN = {}                # scene name -> pointers of the actions last seen (holder, control, active object)
+_SEEN = {}                # scene name -> what the last check saw (_signature: actions, NLA, the active object)
+_NOTHING_SEEN = (0, 0, 0, (), 0, 0)
 _PENDING = set()          # scene names with a deferred action check
 
 
@@ -318,7 +321,54 @@ def sync_actions(scene):
         shown = weapon.uid == st.active_uid
         assign_action(root, action if shown else None)
         _mirror_nla(holder if shown else None, root)
+    _clear_strays(scene, st, holder)
     _remember(scene)
+
+
+def _plays_holder_action(st, obj):
+    """The objects sync_actions puts the holder's action on: the weapon control and the shown weapon's armature."""
+    if obj is None:
+        return False
+    if obj == st.control:
+        return True
+    return obj.type == "ARMATURE" and obj == _active_root(st)
+
+
+def _clear_strays(scene, st, holder):
+    """TriaxisArmory's other objects (weapon meshes and parts, sockets, attachments, hidden weapons' armatures) never
+    keep a weapon's action: one picked on them went to the holder (a file from 1.1.1 or older may still have one)."""
+    for obj in armory_objects(scene):
+        if obj == holder or obj == st.control or (obj.get(common.P_ROLE) == "weapon" and obj.type == "ARMATURE"):
+            continue
+        if weapon_of_action(current_action(obj)):
+            _put_back(obj, None)
+
+
+def _put_back(obj, previous):
+    """obj plays `previous` again (None: no action; its empty animation data goes too)."""
+    data = obj.animation_data if obj is not None else None
+    if data is None or getattr(data, "use_tweak_mode", False):
+        return
+    try:
+        data.action = previous
+    except (TypeError, RuntimeError, AttributeError) as error:
+        common.log("could not give {} its action back: {}".format(obj.name, error))
+        return
+    if previous is not None:
+        pick_slot(obj)
+    elif not len(data.nla_tracks) and not len(data.drivers):
+        obj.animation_data_clear()
+
+
+def _action_by_pointer(pointer):
+    if not pointer:
+        return None
+    return next((a for a in bpy.data.actions if a.as_pointer() == pointer), None)
+
+
+def _active_object(scene):
+    layer = common.view_layer_of(scene)
+    return layer.objects.active if layer is not None else None
 
 
 def _source_tracks(obj):
@@ -473,25 +523,33 @@ def attachment_copies(scene, weapon_uid=None, attachment_uid=None):
 # Following the Action Editor
 # ---------------------------------------------------------------------------------------------------------------------
 def check_actions(scene):
-    """Runs after the user changed an action somewhere: the holder's action wins; an action picked on the weapon control
-    or the shown weapon (while it was the active object) is taken over by the holder."""
+    """Runs after the user changed an action somewhere (or made another object active): the holder's action wins; an
+    action picked on the weapon control or the shown weapon's armature is taken over by the holder; a weapon's action
+    picked on any other active object (the Action Editor shows the ACTIVE object's action, so it may be a weapon's mesh,
+    an attachment or a character's mesh) shows that weapon too."""
+    global UPDATING
     st = state.get(scene)
     if not len(st.weapons):
         return
     holder = action_holder(scene)
     pick_slot(holder)   # an action picked in the Action Editor: the rig plays its own slot of it
-    seen = _SEEN.get(scene.name, (0, 0, 0))
+    seen = _SEEN.get(scene.name) or _NOTHING_SEEN
     holder_action = current_action(holder)
-    candidates = [(st.control, 1), (_active_root(st), 2)]
+    picked_on = None
     if _pointer(holder_action) == seen[0]:
-        for obj, slot in candidates:
-            if obj is None or obj == holder:
+        for obj, slot in ((st.control, 1), (_active_root(st), 2)):
+            if obj is None or obj == holder or not _plays_holder_action(st, obj):
                 continue
             action = current_action(obj)
             if _pointer(action) != seen[slot] and action is not None:
                 assign_action(holder, action)
-                holder_action = action
+                holder_action, picked_on = action, obj
                 break
+        else:
+            action = _picked_on_active(scene, st, holder, seen)
+            if action is not None:
+                assign_action(holder, action)
+                holder_action, picked_on = action, _active_object(scene)
     uid = weapon_of_action(holder_action)
     if holder_action is not None and not uid and st.active_uid and not has_channels(holder_action) \
             and getattr(holder_action, "library", None) is None:
@@ -501,12 +559,53 @@ def check_actions(scene):
     if uid and uid != st.active_uid and state.find_weapon(st, uid)[1] is not None:
         activate_weapon(scene, uid)
     else:
-        global UPDATING
         UPDATING = True
         try:
             sync_actions(scene)
         finally:
             UPDATING = False
+    if picked_on is not None:
+        _follow_pick(scene, holder, picked_on, holder_action)
+    _remember(scene)
+
+
+def _picked_on_active(scene, st, holder, seen):
+    """A weapon's action the user just picked on the active object (one the holder's action does not go on), else
+    None. On TriaxisArmory's own objects it does not stay: they get back the action they had. Another object (a
+    character's mesh, a second character) keeps it. Making an object active that already plays one is no pick."""
+    active = _active_object(scene)
+    if active is None or active == holder or _plays_holder_action(st, active):
+        return None
+    action = current_action(active)
+    uid = weapon_of_action(action)
+    if not uid or state.find_weapon(st, uid)[1] is None:
+        return None
+    same = active.as_pointer() == seen[4]
+    ours = active.get(common.P_ROLE) is not None
+    if same and _pointer(action) == seen[5]:
+        return None
+    if not same and not ours:
+        return None
+    if ours:
+        _put_back(active, _action_by_pointer(seen[5]) if same else None)
+    return action
+
+
+def _follow_pick(scene, holder, picked_on, action):
+    """After a pick on an object that does not play the picked action (now hidden, or one of ours that never keeps it),
+    the holder becomes the active object, so the Action Editor goes on showing the action that was picked. Only in
+    Object Mode: Edit and Pose Mode stay as the user left them."""
+    layer = common.view_layer_of(scene)
+    if holder is None or layer is None or layer.objects.active != picked_on or picked_on.mode != "OBJECT":
+        return
+    if current_action(picked_on) == action or layer.objects.get(holder.name) is None:
+        return
+    try:
+        picked_on.select_set(False, view_layer=layer)
+        holder.select_set(True, view_layer=layer)
+    except RuntimeError:
+        pass
+    layer.objects.active = holder
 
 
 def _deferred_check(scene_name):
@@ -523,10 +622,14 @@ def _deferred_check(scene_name):
 
 
 def _signature(scene):
+    """What a check compares: the holder's, the control's and the shown weapon's actions, the holder's NLA, and the
+    active object with its action (the one the Action Editor shows)."""
     st = state.get(scene)
     holder = action_holder(scene)
+    active = _active_object(scene)
     return (_pointer(current_action(holder)), _pointer(current_action(st.control)),
-            _pointer(current_action(_active_root(st))), _nla_signature(holder))
+            _pointer(current_action(_active_root(st))), _nla_signature(holder),
+            active.as_pointer() if active is not None else 0, _pointer(current_action(active)))
 
 
 @persistent
@@ -551,6 +654,10 @@ def on_load_post(*_args):
     for scene in bpy.data.scenes:
         if hasattr(scene, "triaxis_armory") and len(scene.triaxis_armory.weapons):
             _remember(scene)
+            # One check once the file is open (it changes nothing that is in order; it takes a weapon's action off
+            # objects that never keep one, as a file from 1.1.1 may have).
+            _PENDING.add(scene.name)
+            bpy.app.timers.register(_deferred_check(scene.name), first_interval=0.0)
 
 
 def register():
