@@ -186,19 +186,21 @@ class TA_State(bpy.types.PropertyGroup):
     scope_picture: BoolProperty(
         name="Scope Picture", default=False, update=_on_dot, options=set(),
         description="Aimed in through a tube scope: black around a round picture with a cross, as a game draws a scope. For weapons with such a scope on")
-    # Send to Unreal (sender.py)
+    # Send to Unreal / Unity (sender.py)
     send_name: StringProperty(name="Name", default="",
-                              description="The Blueprint's name in Unreal. Sending the same name again updates it")
+                              description="The name of the Blueprint (Unreal) or prefab (Unity). Sending the same name again updates it")
     send_folder: StringProperty(name="Folder", default="/Game/TriaxisArmory",
                                 description="The Content Browser folder the Blueprint and its assets go into")
-    send_target: StringProperty(name="Unreal Project")
+    send_folder_unity: StringProperty(name="Folder", default="Assets/TriaxisArmory",
+                                      description="The Project window folder the prefab and its assets go into")
+    send_target: StringProperty(name="Project")
     send_view: EnumProperty(name="View", default="AUTO", items=(
         ("AUTO", "Automatic", "Arms only: first person. A whole body: full body"),
         ("FIRST_PERSON", "First Person", "The camera holds the arms and the weapon: only the player sees them"),
         ("FULL_BODY", "Full Body", "The body stands in the character, holds the weapon, and the camera is at its eyes")))
     send_weapons: EnumProperty(name="Weapons", default="SHOWN", items=(
         ("SHOWN", "Shown", "The weapon that is shown now, with its attachments"),
-        ("ALL", "All", "Every weapon in this file, each with its own attachments. The Blueprint shows one at a time")))
+        ("ALL", "All", "Every weapon in this file, each with its own attachments. The Blueprint or prefab shows one at a time")))
     send_actions: EnumProperty(name="Animations", default="ALL", items=(
         ("SHOWN", "Shown", "Only the action that plays now"),
         ("ALL", "All", "Every action made for the weapon (Idle, Reload, Fire...), each as its own animation")))

@@ -19,7 +19,7 @@ namespace DiamondEraGames.TriaxisArmory.CoreTests
         static int passed, failed;
         static readonly List<string> Failures = new List<string>();
 
-        static bool Check(string name, bool ok, string detail = "")
+        internal static bool Check(string name, bool ok, string detail = "")
         {
             if (ok) passed++;
             else
@@ -53,6 +53,7 @@ namespace DiamondEraGames.TriaxisArmory.CoreTests
             Run("Geometry", GeometryTests);
             Run("Writer", () => WriterTests(outDir));
             Run("Bridge", () => BridgeTests(outDir));
+            Run("Send to Unity", () => WayBack.Run(outDir));
             string real = Arg(args, "--real");
             if (addon != null)
                 foreach (string blender in blenders)

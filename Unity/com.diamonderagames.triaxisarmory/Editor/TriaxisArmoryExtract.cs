@@ -1,8 +1,8 @@
 // TriaxisArmory for Unity - Diamond Era Games
 // Reads Unity assets (models, prefabs, meshes) into the plain export data the core writes for Blender.
 //
-// A model or prefab is one item, placed with its root at the origin (the root's own position and rotation are left out,
-// its scale is kept). What is sent: every enabled MeshRenderer + MeshFilter and SkinnedMeshRenderer, LOD 0 only.
+// A model or prefab is one item, as it stands when you drag it into an empty scene: its root at the origin, with the root's
+// own rotation and scale (Unity stands a model with Z up, as Blender and Unreal write them, up by turning its root). What is sent: every enabled MeshRenderer + MeshFilter and SkinnedMeshRenderer, LOD 0 only.
 // A weapon or attachment with a SkinnedMeshRenderer comes with its skeleton (bind pose) and weights. A weapon built from
 // several parts (magazine, bolt as their own objects) gets one bone per part when "Weapon Parts As Bones" is on, so the
 // parts can be animated. Empty child objects (Muzzle, sight points, ...) come as sockets.
@@ -125,15 +125,23 @@ namespace DiamondEraGames.TriaxisArmory
             return true;
         }
 
-        static SourceItem BuildObject(GameObject root, Renderer only, bool isWeapon, TriaxisArmorySettings settings, string name, string identity)
-        {
-            var item = new SourceItem { Name = name, Asset = identity, AssetPath = AssetDatabase.GetAssetPath(root) };
-            Transform rootT = root.transform;
-            Matrix4x4 baseM = Matrix4x4.Scale(rootT.localScale) * rootT.worldToLocalMatrix;
+        /// <summary>From the world to the item's own space: its root at the origin, with its own rotation and scale.</summary>
+        internal static Matrix4x4 ItemSpace(Transform root) => Matrix4x4.TRS(Vector3.zero, OwnTurn(root), root.localScale) * root.worldToLocalMatrix;
 
+        /// <summary>The root's own rotation. -89.98 degrees, as some FBX files have it, is meant to be -90.</summary>
+        internal static Quaternion OwnTurn(Transform root)
+        {
+            Vector3 angles = root.localEulerAngles;
+            var straight = Quaternion.Euler(Mathf.Round(angles.x / 90f) * 90f, Mathf.Round(angles.y / 90f) * 90f, Mathf.Round(angles.z / 90f) * 90f);
+            return Quaternion.Angle(straight, root.localRotation) < 0.1f ? straight : root.localRotation;
+        }
+
+        /// <summary>What is sent of a model: its enabled meshes, LOD 0 only.</summary>
+        internal static List<Renderer> VisibleRenderers(Transform rootT, Renderer only, List<string> warnings)
+        {
             // LOD 1 and further: left out (LOD 0 is the model)
             var notLod0 = new HashSet<Renderer>();
-            foreach (var group in root.GetComponentsInChildren<LODGroup>(true))
+            foreach (var group in rootT.GetComponentsInChildren<LODGroup>(true))
             {
                 var lods = group.GetLODs();
                 if (lods.Length < 2) continue;
@@ -144,57 +152,56 @@ namespace DiamondEraGames.TriaxisArmory
             }
 
             var renderers = new List<Renderer>();
-            foreach (var r in root.GetComponentsInChildren<Renderer>(true))
+            foreach (var r in rootT.GetComponentsInChildren<Renderer>(true))
             {
                 if (only != null && r != only) continue;
                 if (MeshOf(r) == null) continue;
                 if (notLod0.Contains(r)) continue;
                 if (!r.enabled || !ActiveIn(r.transform, rootT))
                 {
-                    item.Warnings.Add(r.name + " is hidden in Unity (left out)");
+                    warnings?.Add(r.name + " is hidden in Unity (left out)");
                     continue;
                 }
                 renderers.Add(r);
             }
-            if (renderers.Count == 0)
+            return renderers;
+        }
+
+        internal struct ModelBone
+        {
+            public Transform Transform;
+            /// <summary>Its name in Blender.</summary>
+            public string Name;
+            public int Parent;
+            /// <summary>Its rest place in the item's space, with its scale.</summary>
+            public Matrix4x4 Rest;
+        }
+
+        /// <summary>
+        /// The bones a model has in Blender, parents first; none for a model that comes as one mesh. They are the root, every
+        /// bone the skinned meshes use, (parts as bones) every part's object, and the objects between them and the root.
+        /// An animation from Blender finds its objects by the same names.
+        /// </summary>
+        internal static List<ModelBone> Skeleton(Transform rootT, List<Renderer> renderers, bool partsAsBones)
+        {
+            var bones = new List<ModelBone>();
+            partsAsBones = partsAsBones && renderers.Select(r => r.transform).Distinct().Count() > 1;
+            if (!partsAsBones && !renderers.Any(r => r is SkinnedMeshRenderer)) return bones;
+            Matrix4x4 baseM = ItemSpace(rootT);
+            var set = new HashSet<Transform> { rootT };
+            void AddWithParents(Transform t)
             {
-                item.Warnings.Add("nothing visible to send");
-                return item;
+                for (var x = t; x != null && set.Add(x); x = x.parent)
+                    if (x == rootT) break;
             }
-
-            bool anySkinned = renderers.Any(r => r is SkinnedMeshRenderer);
-            bool partsAsBones = isWeapon && settings.WeaponPartsAsBones && only == null &&
-                                renderers.Select(r => r.transform).Distinct().Count() > 1;
-            bool skeletal = anySkinned || partsAsBones;
-
-            // The skeleton: the root, every bone the skinned meshes use, (parts as bones) every part's object, and the
-            // objects between them and the root.
-            var boneIndex = new Dictionary<Transform, int>();
-            if (skeletal)
+            var bindWorld = new Dictionary<Transform, Matrix4x4>();
+            foreach (var r in renderers)
             {
-                var set = new HashSet<Transform> { rootT };
-                void AddWithParents(Transform t)
+                if (r is SkinnedMeshRenderer smr)
                 {
-                    for (var x = t; x != null && set.Add(x); x = x.parent)
-                        if (x == rootT) break;
-                }
-                foreach (var r in renderers)
-                {
-                    if (r is SkinnedMeshRenderer smr)
-                    {
-                        foreach (var b in smr.bones)
-                            if (b != null && b.IsChildOf(rootT)) AddWithParents(b);
-                        if (smr.bones.Length == 0) AddWithParents(smr.rootBone != null && smr.rootBone.IsChildOf(rootT) ? smr.rootBone : smr.transform);
-                    }
-                    else if (partsAsBones)
-                    {
-                        AddWithParents(r.transform);
-                    }
-                }
-                var bindWorld = new Dictionary<Transform, Matrix4x4>();
-                foreach (var r in renderers)
-                {
-                    if (!(r is SkinnedMeshRenderer smr)) continue;
+                    foreach (var b in smr.bones)
+                        if (b != null && b.IsChildOf(rootT)) AddWithParents(b);
+                    if (smr.bones.Length == 0) AddWithParents(smr.rootBone != null && smr.rootBone.IsChildOf(rootT) ? smr.rootBone : smr.transform);
                     var poses = smr.sharedMesh.bindposes;
                     Matrix4x4 smrM = baseM * smr.transform.localToWorldMatrix;
                     for (int i = 0; i < smr.bones.Length && i < poses.Length; i++)
@@ -203,22 +210,52 @@ namespace DiamondEraGames.TriaxisArmory
                         if (b != null && !bindWorld.ContainsKey(b)) bindWorld[b] = smrM * poses[i].inverse;
                     }
                 }
-                var usedNames = new HashSet<string>();
-                void Walk(Transform t, int parent)
+                else if (partsAsBones)
                 {
-                    int index = parent;
-                    if (set.Contains(t))
-                    {
-                        index = item.Bones.Count;
-                        boneIndex[t] = index;
-                        Matrix4x4 m = bindWorld.TryGetValue(t, out var bind) ? bind : baseM * t.localToWorldMatrix;
-                        var bone = new SourceBone { Name = UniqueName(t.name, usedNames), Parent = parent };
-                        Frame(m, bone.Rotation, bone.Position);
-                        item.Bones.Add(bone);
-                    }
-                    foreach (Transform child in t) Walk(child, index);
+                    AddWithParents(r.transform);
                 }
-                Walk(rootT, -1);
+            }
+            var usedNames = new HashSet<string>();
+            void Walk(Transform t, int parent)
+            {
+                int index = parent;
+                if (set.Contains(t))
+                {
+                    index = bones.Count;
+                    bones.Add(new ModelBone
+                    {
+                        Transform = t, Name = UniqueName(t.name, usedNames), Parent = parent,
+                        Rest = bindWorld.TryGetValue(t, out var bind) ? bind : baseM * t.localToWorldMatrix,
+                    });
+                }
+                foreach (Transform child in t) Walk(child, index);
+            }
+            Walk(rootT, -1);
+            return bones;
+        }
+
+        static SourceItem BuildObject(GameObject root, Renderer only, bool isWeapon, TriaxisArmorySettings settings, string name, string identity)
+        {
+            var item = new SourceItem { Name = name, Asset = identity, AssetPath = AssetDatabase.GetAssetPath(root) };
+            Transform rootT = root.transform;
+            Matrix4x4 baseM = ItemSpace(rootT);
+
+            var renderers = VisibleRenderers(rootT, only, item.Warnings);
+            if (renderers.Count == 0)
+            {
+                item.Warnings.Add("nothing visible to send");
+                return item;
+            }
+
+            var skeleton = Skeleton(rootT, renderers, isWeapon && settings.WeaponPartsAsBones && only == null);
+            bool skeletal = skeleton.Count > 0;
+            var boneIndex = new Dictionary<Transform, int>();
+            foreach (var bone in skeleton)
+            {
+                boneIndex[bone.Transform] = item.Bones.Count;
+                var written = new SourceBone { Name = bone.Name, Parent = bone.Parent };
+                Frame(bone.Rest, written.Rotation, written.Position);
+                item.Bones.Add(written);
             }
 
             int BoneOf(Transform t)

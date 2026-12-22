@@ -9,6 +9,7 @@
       Results/<id>.json     what Blender did (Unreal shows it as a notification), or what Unreal did (Blender shows it).
       Unreals/<pid>.json    each open Unreal project with TriaxisArmory (every 2 s): where Send to Unreal can send.
       ToUnreal/<id>.json    what Blender wants built in Unreal: the send folder and which Unreal (pid) takes it.
+      Unitys, ToUnity       the same two for Unity projects.
       Sends/<id>/           the send itself: scene.json, the character, its textures and animations (sender.py).
 
 Every file is written under a temporary name and renamed, so neither side reads half a file.

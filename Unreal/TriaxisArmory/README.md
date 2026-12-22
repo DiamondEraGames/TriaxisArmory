@@ -4,7 +4,7 @@ Send weapons and attachments from Unreal Engine 5 to Blender, ready to animate o
 or any other character with hand bones. See them in Blender as the player does, hip and aimed in. Then send it all
 back: Unreal gets a Blueprint with the camera, the character, the weapons and the attachments in their places, and one
 window brings them into your own character. No C++ anywhere. A Unity version (the package `com.diamonderagames.triaxisarmory`) uses
-the same Blender add-on (sending back to the engine is Unreal only).
+the same Blender add-on, and gets a ready prefab back the same way.
 
 - **Unreal side:** an editor plugin. Right-click meshes in the Content Browser > **TriaxisArmory**.
 - **Blender side:** an add-on (in `Resources/Blender`). Unreal loads it for you; nothing to install.

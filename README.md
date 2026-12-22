@@ -3,7 +3,7 @@
 # TriaxisArmory
 
 Send weapons and attachments from **Unreal Engine 5** or **Unity** to **Blender**, ready to animate. Then send it all
-back to Unreal as a finished character Blueprint. No C++ needed.
+back as a finished character: a Blueprint in Unreal, a prefab in Unity. No code needed.
 
 - Right-click your weapon meshes > **Export Weapons to Blender**. Each weapon lands at the origin with its own action,
   without keyframes.
@@ -14,8 +14,9 @@ back to Unreal as a finished character Blueprint. No C++ needed.
   Unreal Mannequin and any other rig with hand bones. Switch hands at any frame without the weapon jumping.
 - **Game View** shows the weapon as the player sees it, at the hip and aimed in through its sights or scope, with a red
   dot in the middle and a camera you can move and key.
-- **Send to Unreal** builds a Blueprint with the camera, character, weapons and attachments in their places, and
-  **Add to Character Blueprint** brings them into the character you already have.
+- **Send to Unreal** builds a Blueprint and **Send to Unity** a prefab, with the camera, character, animations, weapons
+  and attachments in their places and aiming already working. One window then brings it all into the character you
+  already have.
 - Export again whenever a mesh changes: everything updates in place and your animation, placements and rig setup stay.
 
 <p align="center"><img src="docs/images/unreal-content-browser-menu.png" width="560" alt="The TriaxisArmory menu in Unreal's Content Browser"></p>
@@ -37,7 +38,7 @@ Downloads are on the [Releases](https://github.com/DiamondEraGames/TriaxisArmory
 
 ### Unreal Engine
 
-1. Unzip `TriaxisArmory-Unreal-1.3.2.zip` into your project's `Plugins` folder, so you get
+1. Unzip `TriaxisArmory-Unreal-1.4.0.zip` into your project's `Plugins` folder, so you get
    `YourProject/Plugins/TriaxisArmory/TriaxisArmory.uplugin`. Or copy the `Unreal/TriaxisArmory` folder from this
    repository there.
 2. Open the project. The release zip includes Windows binaries for Unreal Engine 5.8. For another version, your
@@ -49,16 +50,16 @@ Downloads are on the [Releases](https://github.com/DiamondEraGames/TriaxisArmory
 Window > Package Manager > **+** > *Add package from git URL...* and paste:
 
 ```
-https://github.com/DiamondEraGames/TriaxisArmory.git?path=Unity/com.diamonderagames.triaxisarmory#v1.3.2
+https://github.com/DiamondEraGames/TriaxisArmory.git?path=Unity/com.diamonderagames.triaxisarmory#v1.4.0
 ```
 
-Or download `com.diamonderagames.triaxisarmory-1.3.2.tgz` and use *Add package from tarball...*.
+Or download `com.diamonderagames.triaxisarmory-1.4.0.tgz` and use *Add package from tarball...*.
 
 ### Blender (optional)
 
 Only needed if you want exports to arrive in a Blender **you** opened (otherwise the engine opens Blender for you).
 Either click **Install in This Blender** in the add-on's Setup panel once, or install
-`triaxis_armory-1.3.2.zip` with Edit > Preferences > Get Extensions > Install from Disk.
+`triaxis_armory-1.4.0.zip` with Edit > Preferences > Get Extensions > Install from Disk.
 
 ## Quick start
 
@@ -73,10 +74,11 @@ Either click **Install in This Blender** in the add-on's Setup panel once, or in
    animate that one.
 6. **Look through the player's eyes.** Move the attachments you want onto the weapon, then switch on **Game View** and
    use **Hip**, **Aimed In** or the slider between them.
-7. **Send to Unreal** (Unreal only). With your project open, click **Send to Unreal**. The Blueprint opens in Unreal by
-   itself.
-8. **Bring it into your own character.** Right-click that Blueprint > **TriaxisArmory > Add to Character Blueprint...**
-   and pick your character.
+7. **Send it back.** With your project open, click **Send to Unreal** or **Send to Unity** (the button names the engine
+   your weapons came from). The Blueprint or prefab opens by itself.
+8. **Bring it into your own character.** Unreal: right-click that Blueprint > **TriaxisArmory > Add to Character
+   Blueprint...** and pick your character. Unity: right-click your character > **TriaxisArmory > Add Weapons from
+   Blender...** and pick that prefab.
 
 ## Where attachments go
 
@@ -111,7 +113,7 @@ origin, so give attachments their pivot where they mount. Copies you move yourse
 | Red Dot at the Center | A red dot in the middle of the view, where shots go. Never rendered. |
 | Scope Picture | Aimed in through a tube scope: black round a round picture with a cross. |
 | Select Camera | Move the camera by hand and key it into the weapon's action. |
-| Send to Unreal | Builds a character Blueprint in your open Unreal project. |
+| Send to Unreal / Send to Unity | Builds a character Blueprint in your open Unreal project, or a prefab in your open Unity project. |
 | All Actions (Action Editor, or Shift+A over it) | Every action of the file in one grid, each weapon's together. |
 | Setup > Install in This Blender | Installs the add-on into this Blender so exports reach it next time. |
 
@@ -145,6 +147,30 @@ BP_..._Weapons (Character)
   to call from your own graphs. Your packaged game does not need this plugin.
 
 Every setting is in the [Unreal plugin's guide](Unreal/TriaxisArmory/README.md).
+
+## Send to Unity
+
+Have your Unity project open, with the game stopped. Unity makes `Assets/TriaxisArmory/<name>.prefab`, selects it and
+opens it. Drag it into a scene, press Play, and hold the right mouse button to aim.
+
+```
+MyCharacter_Weapons                      Weapon Aim (aiming in, on the right mouse button)
+  Camera                                 the hip view, with its field of view
+    Arms                                 your character, skinned, with an Animator that plays the weapon's animations
+      ... hand bone
+        Rifle                            your project's own model or prefab
+          Suppressor, Red Dot, ...       your own attachments, where you put them
+          Rifle_AimedView                the aimed view
+```
+
+- Send again under the same name to update it: what you added to the prefab stays.
+- **Add Weapons from Blender...** works on any character, as a prefab or in the scene. Your camera, scripts and Animator
+  stay as they are, and **Remove Weapons from Blender** takes everything away again.
+- Works in Built-in, URP and HDRP projects, with the old Input Manager and with the Input System package.
+- **Weapon Aim** is an ordinary component with `AimIn()`, `AimOut()`, `ShowWeapon()` and `Play()` for your own scripts.
+  It is the only script of this package that goes into your game, and it is under the MIT license.
+
+Every setting is in the [Unity package's guide](Unity/com.diamonderagames.triaxisarmory/README.md).
 
 ## Supported characters
 
@@ -187,7 +213,7 @@ Unreal: **Edit > Editor Preferences > Plugins > TriaxisArmory**. Unity: **Edit >
 | Folder | Contents |
 |---|---|
 | `Unreal/TriaxisArmory` | The Unreal Engine editor plugin (C++, engine modules only) with the add-on in `Resources/Blender` |
-| `Unity/com.diamonderagames.triaxisarmory` | The Unity editor package with the add-on in `Blender~` |
+| `Unity/com.diamonderagames.triaxisarmory` | The Unity package: editor tools, the add-on in `Blender~`, and in `Runtime` the MIT-licensed scripts that go into your game |
 | `Unity/CoreTests` | .NET tests of the Unity package's engine-free core (`dotnet run -c Release -- --addon <folder> --out <folder> --blender <blender.exe>`) |
 | `Blender/triaxis_armory` | The Blender add-on, the master copy (`Blender/tests` holds its headless test) |
 
@@ -199,4 +225,12 @@ The Unreal tests are under **TriaxisArmory** in the Session Frontend.
 
 ## License
 
-[GPL-3.0-or-later](LICENSE). Copyright Diamond Era Games.
+Copyright Diamond Era Games.
+
+- The plugin, the editor tools and the Blender add-on: [GPL-3.0-or-later](LICENSE). They never become part of a built game.
+- The Unity scripts that do go into your game (Weapon Aim, in
+  [`Unity/com.diamonderagames.triaxisarmory/Runtime`](Unity/com.diamonderagames.triaxisarmory/Runtime)):
+  [MIT](Unity/com.diamonderagames.triaxisarmory/Runtime/LICENSE.md), so you can ship them in any game, commercial ones
+  included.
+- What you make with TriaxisArmory is yours: `.blend` files, Blueprints (Weapon Aim included), prefabs, animations and
+  materials.

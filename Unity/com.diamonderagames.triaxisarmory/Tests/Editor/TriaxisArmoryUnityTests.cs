@@ -15,7 +15,7 @@ using Object = UnityEngine.Object;
 
 namespace DiamondEraGames.TriaxisArmory.Tests
 {
-    public class TriaxisArmoryUnityTests
+    public partial class TriaxisArmoryUnityTests
     {
         const string Root = "Assets/TriaxisArmoryTest";
         string bridge;
@@ -25,7 +25,7 @@ namespace DiamondEraGames.TriaxisArmory.Tests
 
         GameObject rifle, pistol;
         readonly Dictionary<Category, GameObject> attachments = new Dictionary<Category, GameObject>();
-        Mesh boxMesh;
+        Mesh boxMesh, zUpMesh;
         Material body, plain;
 
         // ------------------------------------------------------------------------------------------------------------
@@ -73,6 +73,15 @@ namespace DiamondEraGames.TriaxisArmory.Tests
             return go;
         }
 
+        /// <summary>As Unity imports a model with Z up: its root turned, everything in it where it was.</summary>
+        static void ZUp(GameObject o)
+        {
+            var children = o.transform.Cast<Transform>().ToArray();
+            foreach (var child in children) child.SetParent(null, true);
+            o.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+            foreach (var child in children) child.SetParent(o.transform, true);
+        }
+
         [OneTimeSetUp]
         public void SetUp()
         {
@@ -87,6 +96,9 @@ namespace DiamondEraGames.TriaxisArmory.Tests
             bridge = Path.GetFullPath(Path.Combine("Temp", "TriaxisArmoryTest", "Bridge"));
             if (Directory.Exists(bridge)) Directory.Delete(bridge, true);
             Bridge.OverrideDir = bridge;
+            expected = null;
+            blenderFailed = false;
+            Built.Clear();
             Environment.SetEnvironmentVariable("TRIAXIS_ARMORY_BRIDGE", bridge);
 
             if (AssetDatabase.IsValidFolder(Root)) AssetDatabase.DeleteAsset(Root);
@@ -116,6 +128,8 @@ namespace DiamondEraGames.TriaxisArmory.Tests
             var stock = Save(Box("Stock", new Vector3(-0.03f, -0.12f, -0.37f), new Vector3(0.03f, 0.06f, 0f)));
             var mag = Save(Box("Mag", new Vector3(-0.015f, -0.15f, -0.03f), new Vector3(0.015f, 0f, 0.03f)));
             boxMesh = Save(Box("AttachmentBox", new Vector3(-0.02f, -0.02f, -0.06f), new Vector3(0.02f, 0.02f, 0.06f)));
+
+            zUpMesh = Save(Box("ZUpBox", new Vector3(-0.02f, -0.06f, 0f), new Vector3(0.03f, 0.05f, 0.09f)));   // 9 cm high, along its own Z
 
             // Rifle: parts (receiver, barrel, stock, magazine), a Muzzle point, a LOD 1 copy and a hidden part (both left out)
             var r = new GameObject("PF_Rifle_Test");
@@ -163,14 +177,18 @@ namespace DiamondEraGames.TriaxisArmory.Tests
             smr.bones = bones;
             smr.rootBone = rootBone;
             smr.sharedMaterial = plain;
+            ZUp(p);
             pistol = PrefabUtility.SaveAsPrefabAsset(p, Root + "/SK_Pistol_Test.prefab");
             Object.DestroyImmediate(p);
 
             foreach (var c in Categories.All.Where(Categories.IsAttachment))
             {
                 var a = new GameObject("PF_" + c + "_Test");
-                a.AddComponent<MeshFilter>().sharedMesh = boxMesh;
+                a.AddComponent<MeshFilter>().sharedMesh = c == Category.Scopes || c == Category.Grips ? zUpMesh : boxMesh;
                 a.AddComponent<MeshRenderer>().sharedMaterial = plain;
+                if (c == Category.Scopes) a.transform.localRotation = Quaternion.Euler(-89.98f, 0f, 0f);
+                if (c == Category.Grips) a.transform.localRotation = Quaternion.Euler(-90f, 0f, 0f);
+                if (c == Category.Grips) a.transform.localScale = new Vector3(0.5f, 1.5f, 0.8f);
                 attachments[c] = PrefabUtility.SaveAsPrefabAsset(a, Root + "/PF_" + c + "_Test.prefab");
                 Object.DestroyImmediate(a);
             }
@@ -223,6 +241,27 @@ namespace DiamondEraGames.TriaxisArmory.Tests
         }
 
         [Test]
+        public void Item_StandsAsInAnEmptyScene()
+        {
+            foreach (var asset in new[] { rifle, pistol, attachments[Category.Scopes], attachments[Category.Grips], attachments[Category.Muzzles] })
+            {
+                var go = (GameObject)PrefabUtility.InstantiatePrefab(asset);
+                var item = TriaxisArmoryExtract.Build(asset, asset == rifle || asset == pistol, TriaxisArmorySettings.instance);
+                var shown = go.GetComponentsInChildren<MeshRenderer>().Where(r => r.name != "Receiver_LOD1").Select(r => r.bounds).ToList();
+                if (asset == pistol) shown.Add(new Bounds(new Vector3(0f, -0.025f, 0.005f), new Vector3(0.03f, 0.15f, 0.19f)));   // its box, as it is made
+                Object.DestroyImmediate(go);
+                var bounds = shown[0];
+                foreach (var one in shown) bounds.Encapsulate(one);
+                for (int axis = 0; axis < 3; axis++)
+                {
+                    var values = item.Parts.SelectMany(p => p.Positions.Where((_, i) => i % 3 == axis)).ToList();
+                    Assert.AreEqual(bounds.min[axis], values.Min(), 1e-4, asset.name + ", lowest " + "xyz"[axis]);
+                    Assert.AreEqual(bounds.max[axis], values.Max(), 1e-4, asset.name + ", highest " + "xyz"[axis]);
+                }
+            }
+        }
+
+        [Test]
         public void Attachment_NeverGetsPartBones()
         {
             var item = TriaxisArmoryExtract.Build(attachments[Category.Scopes], false, TriaxisArmorySettings.instance);
@@ -241,6 +280,34 @@ namespace DiamondEraGames.TriaxisArmory.Tests
             Assert.AreEqual(0.3, plainMaterial.Values.Num("roughness_value"), 1e-4, "roughness = 1 - smoothness");
             Assert.IsTrue(plainMaterial.Values.Has("base_color_value"));
             Assert.AreEqual(2, item.Materials.Count, "one group per material, shared by the parts that use it");
+        }
+
+        [Test]
+        public void Glow_GoesToBlenderAndBackTheSame()
+        {
+            var shaders = new List<Shader> { Shader.Find("Standard") };
+            // URP and HDRP mark their glow [HDR]: the same number means another color there
+            shaders.Add(ShaderUtil.CreateShaderAsset("Shader \"Hidden/TriaxisArmoryHdrGlow\" { Properties { [HDR] _EmissionColor(\"G\", Color) = (0,0,0,1) } SubShader { Pass { CGPROGRAM\n" +
+                "#pragma vertex vert\n#pragma fragment frag\n#pragma shader_feature _EMISSION\n#include \"UnityCG.cginc\"\nfloat4 _EmissionColor;\n" +
+                "float4 vert(float4 v : POSITION) : SV_POSITION { return UnityObjectToClipPos(v); }\nfloat4 frag() : SV_Target {\n#ifdef _EMISSION\nreturn _EmissionColor;\n#endif\nreturn 0; }\nENDCG } } }"));
+            var glow = new Color(0.5f, 0.25f, 2f, 1f);
+            foreach (var shader in shaders)
+            {
+                var m = new Material(shader) { name = "Glow" };
+                m.SetColor("_EmissionColor", glow);
+                m.EnableKeyword("_EMISSION");
+                var values = (float[])TriaxisArmoryMaterials.Describe(m, TriaxisArmorySettings.instance, new List<string>()).Values["emissive_value"];
+                bool linear = shader != shaders[0] && QualitySettings.activeColorSpace == ColorSpace.Linear;
+                Assert.AreEqual(linear ? 0.5f : 0.2140f, values[0], 1e-3f, shader.name);
+                Assert.Greater(values[2], 1.9f, "brighter than white stays brighter than white");
+
+                var back = new Material(shader);
+                TriaxisArmorySentMaterials.SetGlow(back, new Color(values[0], values[1], values[2], 1f), "_EmissionColor");
+                var same = back.GetColor("_EmissionColor");
+                for (int i = 0; i < 3; i++) Assert.AreEqual(glow[i], same[i], 1e-3f, shader.name + " channel " + i);
+                Object.DestroyImmediate(m);
+                Object.DestroyImmediate(back);
+            }
         }
 
         [Test]
@@ -277,13 +344,15 @@ namespace DiamondEraGames.TriaxisArmory.Tests
                 .SelectMany(m => m.GetCustomAttributes(typeof(MenuItem), false).Cast<MenuItem>())
                 .Where(a => !a.validate)
                 .OrderBy(a => a.priority)
-                .Select(a => a.menuItem.Replace("Assets/TriaxisArmory/", ""))
+                .Select(a => a.menuItem.Replace("Assets/TriaxisArmory/", "").Replace("GameObject/TriaxisArmory/", "Hierarchy: "))
                 .ToArray();
             CollectionAssert.AreEqual(new[]
             {
+                "Hierarchy: Add Weapons from Blender...", "Hierarchy: Remove Weapons from Blender",
                 "Export Weapons to Blender", "Export Scopes to Blender", "Export Lasers∕Lights to Blender",
                 "Export Underbarrels to Blender", "Export Stocks to Blender", "Export Grips to Blender",
-                "Export Muzzles to Blender", "Export Other to Blender", "Settings...", "Help...",
+                "Export Muzzles to Blender", "Export Other to Blender",
+                "Add Weapons from Blender...", "Remove Weapons from Blender", "Settings...", "Help...",
             }, entries);
         }
 

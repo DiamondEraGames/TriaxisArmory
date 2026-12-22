@@ -38,7 +38,7 @@ namespace DiamondEraGames.TriaxisArmory
             EditorGUILayout.LabelField("TriaxisArmory", EditorStyles.largeLabel);
             Text("Sends your weapons and attachments from Unity to Blender, ready to animate: every weapon at the origin " +
                  "with its own action, attachments sorted around every weapon, and one click to put the weapons in a " +
-                 "character's hand (Auto-Rig Pro, Rigify and other rigs).");
+                 "character's hand (Auto-Rig Pro, Rigify and other rigs). Then it brings everything back as a ready prefab.");
 
             Heading("1. Send your weapons");
             Text("In the Project window, select your weapon models or prefabs, right-click > TriaxisArmory > Export Weapons " +
@@ -58,6 +58,20 @@ namespace DiamondEraGames.TriaxisArmory
             Entry("Weapon Follows", "Right Hand, Left Hand or Free (the character's root). Switching never makes the weapon jump and adds no keys.");
             Entry("Put Weapon in Hand", "Moves the grip back into the palm, barrel forward.");
             Entry("Remove Rig", "Takes the weapons out of the hand; the character keeps its animation.");
+
+            Heading("4. Back to Unity");
+            Text("Keep this project open. In Blender's TriaxisArmory tab, Game View shows what the player sees, and Send to Unity " +
+                 "makes a prefab in this project: the camera, the arms with their animations, the weapons and the attachments, each " +
+                 "where you see it in Blender. Drag it into a scene, press Play and hold the right mouse button to aim.");
+            Entry("Weapon Aim (on the prefab)", "Aims in and out. The key, the time and how much the sight follows a shot's kick are in the Inspector. From your own scripts: AimIn(), AimOut(), ShowWeapon(\"name\"), Play(\"animation\") and AimAmount.");
+            Entry("Aimed View (on each weapon)", "A switched-off camera: the view when aimed in. Move it, or change its field of view, to change where aiming ends up.");
+            Entry("Sending again", "Updates the same prefab. What you added to it and what you set on Weapon Aim stay.");
+
+            Heading("5. Your own character");
+            Text("Right-click your character's prefab (or your character in the scene) > TriaxisArmory > Add Weapons from Blender, and " +
+                 "pick the prefab that Send to Unity made. The arms from Blender go under your camera, or the weapons go into your " +
+                 "character's own hand. Your camera, scripts and Animator stay as they are.");
+            Entry("Remove Weapons from Blender", "Takes everything away again, and shows what was hidden.");
 
             Heading("Exporting again");
             Text("Send the same models again any time: they update in place, and your actions, attachment places and rig stay.");

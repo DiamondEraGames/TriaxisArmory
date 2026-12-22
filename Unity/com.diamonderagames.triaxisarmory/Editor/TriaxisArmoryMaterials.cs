@@ -9,6 +9,7 @@ using System.IO;
 using DiamondEraGames.TriaxisArmory.Core;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.Rendering;
 
 namespace DiamondEraGames.TriaxisArmory
 {
@@ -43,22 +44,36 @@ namespace DiamondEraGames.TriaxisArmory
             return null;
         }
 
-        static bool FirstColor(Material m, string[] names, out Color color)
+        static bool FirstColor(Material m, string[] names, out Color color, out string used)
         {
             foreach (string n in names)
                 if (m.HasProperty(n))
                 {
                     color = m.GetColor(n);
+                    used = n;
                     return true;
                 }
             color = Color.white;
+            used = null;
             return false;
         }
 
         static float Float(Material m, string name, float fallback) => m.HasProperty(name) ? m.GetFloat(name) : fallback;
 
-        static float[] Linear(Color c) =>
-            new[] { BlenderSpace.GammaToLinear(c.r), BlenderSpace.GammaToLinear(c.g), BlenderSpace.GammaToLinear(c.b), c.a };
+        /// <summary>
+        /// Unity hands a color property that is marked [HDR] to the shader as it is (it is linear already), and turns any
+        /// other one from gamma to linear first. The glow is [HDR] in URP and HDRP, and is not in the Standard shader.
+        /// </summary>
+        internal static bool IsLinear(Material m, string property)
+        {
+            if (QualitySettings.activeColorSpace != ColorSpace.Linear) return false;
+            int i = m.shader.FindPropertyIndex(property);
+            return i >= 0 && (m.shader.GetPropertyFlags(i) & ShaderPropertyFlags.HDR) != 0;
+        }
+
+        static float[] Linear(Material m, string property, Color c) => IsLinear(m, property)
+            ? new[] { c.r, c.g, c.b, c.a }
+            : new[] { Mathf.GammaToLinearSpace(c.r), Mathf.GammaToLinearSpace(c.g), Mathf.GammaToLinearSpace(c.b), c.a };
 
         public static SourceMaterial Describe(Material m, TriaxisArmorySettings settings, List<string> warnings)
         {
@@ -82,11 +97,11 @@ namespace DiamondEraGames.TriaxisArmory
             var baseMap = FirstTex(m, BaseMaps, out string baseProp);
             if (baseMap == null && m.HasProperty("_MainTex")) baseMap = m.mainTexture as Texture2D;
             Put("base_color", baseMap, baseProp);
-            bool hasColor = FirstColor(m, BaseColors, out Color tint);
+            bool hasColor = FirstColor(m, BaseColors, out Color tint, out string tintProp);
             if (hasColor)
             {
-                if (baseMap != null) result.Values.Add("base_color_tint", Linear(tint));
-                else result.Values.Add("base_color_value", Linear(tint));
+                if (baseMap != null) result.Values.Add("base_color_tint", Linear(m, tintProp, tint));
+                else result.Values.Add("base_color_value", Linear(m, tintProp, tint));
             }
 
             // normal
@@ -136,14 +151,16 @@ namespace DiamondEraGames.TriaxisArmory
                 else if (p.Contains("albedo") || p.Contains("diffuse") || p.Contains("basecolor") || p.Contains("base_color") || p.Contains("color")) Put("base_color", t, prop);
             }
 
-            // emission, when it is on
-            bool emissionOn = m.IsKeywordEnabled("_EMISSION") || m.IsKeywordEnabled("_EMISSIVE_COLOR_MAP") ||
-                              (m.globalIlluminationFlags & MaterialGlobalIlluminationFlags.EmissiveIsBlack) == 0 && m.HasProperty("_EmissiveColor");
-            if (emissionOn && FirstColor(m, EmissionColors, out Color emission) && emission.maxColorComponent > 0.001f)
+            // emission, when it is on (HDRP has no switch for it: any color but black glows)
+            bool emissionOn = m.IsKeywordEnabled("_EMISSION") || m.HasProperty("_EmissiveColor");
+            if (emissionOn && FirstColor(m, EmissionColors, out Color emission, out string glowProp) && emission.maxColorComponent > 0.001f)
             {
+                // HDRP with "Use Emission Intensity": the color itself is beside it, the other one is in nits
+                if (Float(m, "_UseEmissiveIntensity", 0f) >= 0.5f && m.HasProperty("_EmissiveColorLDR"))
+                    emission = m.GetColor(glowProp = "_EmissiveColorLDR");
                 var emissionMap = FirstTex(m, EmissionMaps, out string emissionProp);
                 Put("emissive", emissionMap, emissionProp);
-                result.Values.Add("emissive_value", Linear(emission));
+                result.Values.Add("emissive_value", Linear(m, glowProp, emission));
             }
 
             // how it blends

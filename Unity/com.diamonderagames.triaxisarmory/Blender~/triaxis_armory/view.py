@@ -187,16 +187,21 @@ def _top_of_arm(rig_obj, hand):
     return pose_bone.head.copy() if steps else None
 
 
+def aspect(scene):
+    """The picture's width over its height."""
+    render = scene.render
+    return (render.resolution_x * render.pixel_aspect_x) / max(1.0, render.resolution_y * render.pixel_aspect_y)
+
+
 def _horizontal_fov(camera_data, scene):
     """A camera's horizontal field of view in degrees for the scene's picture shape."""
-    render = scene.render
-    aspect = (render.resolution_x * render.pixel_aspect_x) / max(1.0, render.resolution_y * render.pixel_aspect_y)
+    shape = aspect(scene)
     if camera_data.type != "PERSP":
         return DEFAULT_FOV
     fit = camera_data.sensor_fit
-    if fit == "VERTICAL" or (fit == "AUTO" and aspect < 1.0):
+    if fit == "VERTICAL" or (fit == "AUTO" and shape < 1.0):
         return math.degrees(2.0 * math.atan(math.tan(camera_data.angle_y * 0.5 if fit == "VERTICAL"
-                                                     else camera_data.angle * 0.5) * aspect))
+                                                     else camera_data.angle * 0.5) * shape))
     return math.degrees(camera_data.angle_x if fit == "HORIZONTAL" else camera_data.angle)
 
 

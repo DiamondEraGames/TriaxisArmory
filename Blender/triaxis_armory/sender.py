@@ -1,23 +1,27 @@
-"""Send to Unreal: what the game view shows, as a ready Blueprint in an open Unreal project.
+"""Send to Unreal, Send to Unity: what the game view shows, as a ready Blueprint or prefab in an open project.
 
-Blender writes one folder into the bridge (see bridge.py) and a request next to it; the Unreal editor with TriaxisArmory
-that it is meant for takes the request, makes the assets and the Blueprint, and answers with a result:
+Blender writes one folder into the bridge (see bridge.py) and a request next to it; the Unreal or Unity editor with
+TriaxisArmory that it is meant for takes the request, makes the assets and the Blueprint or prefab, and answers with a
+result. The weapon in the hands says which engine: it goes back to where it came from.
 
     Sends/<id>/scene.json            what goes where (below)
     Sends/<id>/character.ckmesh      the character: rest pose, clean skeleton, skin weights
     Sends/<id>/textures/...          its images
     Sends/<id>/anim_<n>.ckanim       one animation each: the character's bones, or a weapon's own bones
-    ToUnreal/<id>.json               the request: which Unreal (pid) takes which folder
-    Unreals/<pid>.json               every open Unreal project with TriaxisArmory, every 2 s
+    ToUnreal/<id>.json               the request: which Unreal (pid) takes which folder (ToUnity: which Unity)
+    Unreals/<pid>.json               every open Unreal project with TriaxisArmory, every 2 s (Unitys: every Unity project)
 
 The weapons and attachments themselves are not written: they are the project's own assets, which Blender only knows by
-their asset path. All places are rigid 4x4 matrices (row-major, metres, Blender axes) in the character's own space (see
-character.py): ground at the origin, looking along -Y. A camera's matrix has X along its view, Y to its left, Z up.
+their asset path (Unreal) or GUID (Unity: "unity:..."). All places are rigid 4x4 matrices (row-major, metres, Blender axes)
+in the character's own space (see character.py): ground at the origin, looking along -Y. A camera's matrix has X along its
+view, Y to its left, Z up.
 
     .ckanim   b"CKAN" | uint32 version | uint32 header bytes | header (UTF-8 JSON: fps, frames, bones) |
               f32 frames * bones * 12: each bone's 3x4 matrix, row-major, in the character's space (a weapon's: in the
               weapon's), Blender bone axes, as in the .ckmesh header's bones. The last bone may be TA_Weapon: a weapon
               that moves in the hand. It is no bone of the character and holds the weapon's own matrix
+
+A field of view is the horizontal one, in degrees; Unity's is the vertical one, so scene.json has the picture's "aspect" too.
 """
 
 import json
@@ -32,10 +36,9 @@ from mathutils import Matrix, Vector  # type: ignore
 
 from . import armory, bridge, character, common, rig, sights, state, view
 
-UNREAL_STALE_SECONDS = 15.0
-UNREAL_NEEDS = "1.3.2"        # the first plugin that says it takes sends
+STALE_SECONDS = 15.0
 STILL_MOVE, STILL_TURN = 2.0e-4, 0.0015      # below this (metres, radians) a weapon counts as still in the hand
-_PENDING = {}                                # id -> {"time", "what", "unreal"}
+_PENDING = {}                                # id -> {"time", "what", "project", "folder", "engine"}
 _STATUS = {"text": "", "ok": True}
 
 
@@ -44,19 +47,38 @@ class SendError(Exception):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
-# Open Unreal projects
+# The two engines and their open projects
 # ---------------------------------------------------------------------------------------------------------------------
-_UNREALS = {"time": 0.0, "list": []}
+class Engine:
+    def __init__(self, name, makes, needs, beats, requests, folder_property, images):
+        self.name, self.makes, self.needs = name, makes, needs      # needs: the first version that takes sends
+        self.beats, self.requests = beats, requests                 # folders of the bridge
+        self.folder_property, self.images = folder_property, images
+        self.seen, self.projects = 0.0, []
 
 
-def unreals(refresh=False):
-    """The Unreal editors somebody has open, with TriaxisArmory: [{pid, project, project_file, engine, plugin, time}],
-    newest first. One that scripts or tests run without a window is not among them (it has no "takes_sends"): what it
-    builds would look lost."""
+UNREAL = Engine("Unreal", "Blueprint", "1.3.2", "Unreals", "ToUnreal", "send_folder", (".png", ".jpg", ".jpeg", ".tga"))
+UNITY = Engine("Unity", "prefab", "1.4.0", "Unitys", "ToUnity", "send_folder_unity", (".png", ".jpg", ".jpeg"))
+
+
+def engine_of(uid):
+    """The engine a weapon or attachment came from."""
+    return UNITY if uid.startswith("unity:") else UNREAL
+
+
+def engine(st):
+    """The engine the weapon in the hands goes to."""
+    return engine_of(st.active_uid or (st.weapons[0].uid if st.weapons else ""))
+
+
+def projects(where, refresh=False):
+    """The editors of this engine that somebody has open, with TriaxisArmory: [{pid, project, project_file, engine, plugin,
+    time}], newest first. One that scripts or tests run without a window is not among them (it has no "takes_sends"):
+    what it builds would look lost."""
     now = time.time()
-    if not refresh and now - _UNREALS["time"] < 1.0:
-        return _UNREALS["list"]
-    found, folder = [], os.path.join(bridge.bridge_dir(), "Unreals")
+    if not refresh and now - where.seen < 1.0:
+        return where.projects
+    found, folder = [], os.path.join(bridge.bridge_dir(), where.beats)
     try:
         names = os.listdir(folder)
     except OSError:
@@ -68,20 +90,19 @@ def unreals(refresh=False):
         try:
             with open(path, encoding="utf-8") as handle:
                 entry = json.load(handle)
-            if now - os.path.getmtime(path) > UNREAL_STALE_SECONDS or not entry.get("pid") \
+            if now - os.path.getmtime(path) > STALE_SECONDS or not entry.get("pid") \
                     or not entry.get("takes_sends"):
                 continue
         except (OSError, ValueError):
             continue
         found.append(entry)
     found.sort(key=lambda e: (-float(e.get("started", 0.0)), e.get("pid")))
-    _UNREALS["time"], _UNREALS["list"] = now, found
+    where.seen, where.projects = now, found
     return found
 
 
 def label_of(entry):
-    return "{} ({})".format(entry.get("project", "Unreal"), entry.get("engine", "")) if entry.get("engine") \
-        else entry.get("project", "Unreal")
+    return "{} ({})".format(entry.get("project", "?"), entry["engine"]) if entry.get("engine") else entry.get("project", "?")
 
 
 def folder_of(entry):
@@ -90,8 +111,8 @@ def folder_of(entry):
 
 
 def pick(st):
-    """The Unreal the button sends to: the one chosen in the panel, else the only or newest one."""
-    found = unreals()
+    """The open project the button sends to: the one chosen in the panel, else the only or newest one."""
+    found = projects(engine(st))
     for entry in found:
         if st.send_target and entry.get("project_file") == st.send_target:
             return entry
@@ -168,11 +189,12 @@ def _root_bone_name(armature_obj):
 
 
 def _attachments(scene, weapon, depsgraph):
-    """(The switched-on attachments that were put on the weapon, how many still wait beside it)."""
+    """(The switched-on attachments that were put on the weapon, how many still wait beside it, names of those that are
+    of the other engine)."""
     from . import importer
     st = state.get(scene)
     library = {a.uid: a for a in st.attachments}
-    entries, waiting = [], 0
+    entries, waiting, strangers = [], 0, []
     for copy in armory.attachment_copies(scene, weapon_uid=weapon.uid):
         attachment = library.get(copy.get(common.P_ATTACH))
         if attachment is None or not getattr(copy, "ta_enabled", True):
@@ -180,9 +202,12 @@ def _attachments(scene, weapon, depsgraph):
         if importer._at_auto_place(copy):
             waiting += 1
             continue
+        if engine_of(attachment.uid) is not engine_of(weapon.uid):
+            strangers.append(attachment.name)
+            continue
         entries.append({"asset": attachment.uid, "name": attachment.name, "category": attachment.category,
                         "matrix": _flat(_place_on_weapon(copy, weapon, depsgraph))})
-    return entries, waiting
+    return entries, waiting, strangers
 
 
 class _Sampler:
@@ -199,11 +224,20 @@ class _Sampler:
         depsgraph = _evaluate(scene)
         to_canonical = self.to_canonical_of(depsgraph)
         root = self.weapon.root.evaluated_get(depsgraph)
-        result = {"weapon": to_canonical @ character.rigid(root.matrix_world)}
+        world, parts = root.matrix_world, None
+        if root.type == "ARMATURE":
+            parts = [bone.matrix.copy() for bone in root.pose.bones]
+            if engine_of(self.weapon.uid) is UNITY:
+                # The first bone is the prefab's own root there: what it does, the whole weapon does.
+                first = next((i for i, bone in enumerate(root.pose.bones) if bone.parent is None), 0)
+                moved = parts[first] @ root.data.bones[root.pose.bones[first].name].matrix_local.inverted()
+                world = world @ moved
+                parts = [moved.inverted_safe() @ m for m in parts]
+        result = {"weapon": to_canonical @ character.rigid(world)}
         if self.skeleton is not None:
             result["bones"] = self.skeleton.pose_matrices(st.rig.evaluated_get(depsgraph), to_canonical)
-        if root.type == "ARMATURE":
-            result["parts"] = [bone.matrix.copy() for bone in root.pose.bones]
+        if parts is not None:
+            result["parts"] = parts
         if st.camera is not None and view.camera_keyed(scene):
             result["camera"] = st.camera.evaluated_get(depsgraph).matrix_basis.copy()
         return result
@@ -218,10 +252,11 @@ def gather(scene, folder, options, progress=None):
     st = state.get(scene)
     messages = []
     if state.find_weapon(st, st.active_uid)[1] is None:
-        raise SendError("There is no weapon to send: export one from Unreal into this file first.")
+        raise SendError("There is no weapon to send: export one from Unreal or Unity into this file first.")
     rig_obj = st.rig if st.rig is not None and scene.objects.get(st.rig.name) is not None else None
     if rig_obj is not None and rig_obj.mode == "EDIT":
         raise SendError("Leave Edit Mode on {} first (Tab).".format(rig_obj.name))
+    where = engine(st)
     os.makedirs(folder, exist_ok=True)
     was = {"frame": scene.frame_current, "sub": scene.frame_subframe, "uid": st.active_uid,
            "action": armory.current_action(armory.action_holder(scene)), "camera": scene.camera, "on": view.is_on(scene),
@@ -241,7 +276,7 @@ def gather(scene, folder, options, progress=None):
     to_canonical = to_canonical_of(depsgraph)
     description = {"format": "triaxis_armory_send", "version": 1, "blend_file": bpy.data.filepath,
                    "name": options["name"], "folder": options["folder"], "view": options["view"].lower(),
-                   "fps": scene.render.fps / max(scene.render.fps_base, 1e-6),
+                   "fps": scene.render.fps / max(scene.render.fps_base, 1e-6), "aspect": round(view.aspect(scene), 6),
                    "blender": bpy.app.version_string, "addon": ".".join(map(str, common.ADDON_VERSION)),
                    "character": None, "weapons": []}
 
@@ -252,7 +287,7 @@ def gather(scene, folder, options, progress=None):
             weighted = character.weighted_bones(meshes, rig_obj)
             keep = [b for b in (st.hand_r, st.hand_l, view.head_bone(rig_obj)) if b]
             skeleton = character.Skeleton(rig_obj, weighted, keep, st.hand_r, st.hand_l)
-            materials = character.Materials(os.path.join(folder, "textures"))
+            materials = character.Materials(os.path.join(folder, "textures"), where.images)
             data = character.build_mesh(scene, rig_obj, meshes, skeleton, to_canonical, materials)
             from . import ckmesh
             ckmesh.write(os.path.join(folder, "character.ckmesh"), data)
@@ -263,22 +298,24 @@ def gather(scene, folder, options, progress=None):
                 "hand_r": skeleton.name_of(st.hand_r), "hand_l": skeleton.name_of(st.hand_l),
                 "head": skeleton.name_of(view.head_bone(rig_obj)), "meshes": [m[0].name for m in meshes]}
         else:
-            messages.append("{} has no visible mesh of its own, so the Blueprint has no character: only the camera, the "
-                            "weapons and attachments.".format(rig_obj.name))
+            messages.append("{} has no visible mesh of its own, so the {} has no character: only the camera, the "
+                            "weapons and attachments.".format(rig_obj.name, where.makes))
 
     weapons = list(st.weapons) if options["all_weapons"] else [state.find_weapon(st, st.active_uid)[1]]
-    uids = [w.uid for w in weapons if w.root is not None]
+    others = [w.name for w in weapons if engine_of(w.uid) is not where]
+    uids = [w.uid for w in weapons if w.root is not None and engine_of(w.uid) is where]
     uids.sort(key=lambda u: u != was["uid"])                     # the shown weapon first
-    counter, left_out = 0, []
+    counter, left_out, strangers = 0, [], []
     try:
         if not was["on"]:
             _quiet_camera(scene)
         for number, uid in enumerate(uids):
             if progress is not None:
                 progress(number, len(uids))
-            entry, counter, waiting = _gather_weapon(scene, uid, was, skeleton, to_canonical_of, options, folder,
-                                                     counter)
+            entry, counter, waiting, strange = _gather_weapon(scene, uid, was, skeleton, to_canonical_of, options, folder,
+                                                              counter)
             description["weapons"].append(entry)
+            strangers += strange
             if waiting:
                 left_out.append("{} on {}".format(waiting, entry["name"]))
     finally:
@@ -286,6 +323,8 @@ def gather(scene, folder, options, progress=None):
     if left_out:
         messages.append("Attachments still beside their weapon were left out: {}. Move them onto the weapon to send them."
                         .format(", ".join(left_out)))
+    if others or strangers:
+        messages.append("Not from {}, so left out: {}.".format(where.name, ", ".join(others + sorted(set(strangers)))))
     with open(os.path.join(folder, "scene.json"), "w", encoding="utf-8") as handle:
         json.dump(description, handle, indent=1)
     return description, messages
@@ -327,7 +366,8 @@ def _restore(scene, was):
 
 
 def _gather_weapon(scene, uid, was, skeleton, to_canonical_of, options, folder, counter):
-    """(One weapon's entry of the scene description, the next animation's number, attachments left out)."""
+    """(One weapon's entry of the scene description, the next animation's number, how many attachments wait beside it, the
+    names of those of the other engine)."""
     st = state.get(scene)
     if uid != st.active_uid:
         armory.activate_weapon(scene, uid)
@@ -370,7 +410,7 @@ def _gather_weapon(scene, uid, was, skeleton, to_canonical_of, options, folder, 
     if actions and armory.current_action(armory.action_holder(scene)) != actions[0]:
         _play(scene, actions[0])
 
-    attachments, waiting = _attachments(scene, weapon, depsgraph)
+    attachments, waiting, strangers = _attachments(scene, weapon, depsgraph)
     entry = {"asset": weapon.uid, "name": weapon.name, "matrix": _flat(place), "hand": "", "hand_matrix": None,
              "scale": [round(float(v), 6) for v in sights.evaluated_world(weapon.root, depsgraph).to_scale()],
              "forward": [float(v) for v in weapon.forward], "up": [float(v) for v in weapon.up],
@@ -427,7 +467,7 @@ def _gather_weapon(scene, uid, was, skeleton, to_canonical_of, options, folder, 
         if clip["file"] or clip["weapon_file"]:
             entry["animations"].append(clip)
     entry["steady"] = steady
-    return entry, counter, waiting
+    return entry, counter, waiting, strangers
 
 
 def _play(scene, action):
@@ -450,9 +490,12 @@ def new_id():
 def options_of(scene):
     st = state.get(scene)
     name = common.safe_file_name(st.send_name.strip()) if st.send_name.strip() else default_name(scene)
-    folder = "/" + "/".join(p for p in st.send_folder.replace("\\", "/").split("/") if p.strip())
-    if folder != "/Game" and not folder.startswith("/Game/"):
-        folder = "/Game" + (folder if folder != "/" else "/TriaxisArmory")
+    where = engine(st)
+    top = "Assets" if where is UNITY else "/Game"
+    folder = "/".join(p.strip() for p in getattr(st, where.folder_property).replace("\\", "/").split("/") if p.strip())
+    folder = folder if where is UNITY else "/" + folder
+    if folder != top and not folder.startswith(top + "/"):
+        folder = top + "/" + (folder.strip("/") or "TriaxisArmory")
     kind = st.send_view
     if kind == "AUTO":
         kind = "FULL_BODY" if _whole_body(scene) else "FIRST_PERSON"
@@ -462,10 +505,11 @@ def options_of(scene):
 
 def default_name(scene):
     st = state.get(scene)
+    prefix = "" if engine(st) is UNITY else "BP_"
     if st.rig is not None:
-        return "BP_" + character.unreal_bone_name(st.rig.name.replace("Rig_", "").replace("rig_", "") or "Character") \
+        return prefix + character.unreal_bone_name(st.rig.name.replace("Rig_", "").replace("rig_", "") or "Character") \
             + "_Weapons"
-    return "BP_Weapons"
+    return prefix + "Weapons"
 
 
 def _whole_body(scene):
@@ -491,7 +535,8 @@ def _whole_body(scene):
 
 
 def send(scene, entry, progress=None):
-    """Writes the scene and asks the Unreal `entry` to build it. Returns (id, messages)."""
+    """Writes the scene and asks the open project `entry` to build it. Returns (id, messages)."""
+    where = engine(state.get(scene))
     request_id = new_id()
     folder = os.path.join(bridge.bridge_dir(), "Sends", request_id)
     options = options_of(scene)
@@ -501,19 +546,20 @@ def send(scene, entry, progress=None):
         import shutil
         shutil.rmtree(folder, ignore_errors=True)
         raise
-    bridge._write_json(os.path.join(bridge.bridge_dir(), "ToUnreal", request_id + ".json"), {
-        "format": "triaxis_armory_to_unreal", "version": 1, "id": request_id, "target_pid": int(entry["pid"]),
+    bridge._write_json(os.path.join(bridge.bridge_dir(), where.requests, request_id + ".json"), {
+        "format": "triaxis_armory_to_" + where.name.lower(), "version": 1, "id": request_id, "target_pid": int(entry["pid"]),
         "folder": folder, "bridge_dir": bridge.bridge_dir(), "time": time.time()})
     what = "{} weapon(s)".format(len(description["weapons"]))
-    _PENDING[request_id] = {"time": time.time(), "what": what, "unreal": label_of(entry), "folder": folder_of(entry)}
-    _STATUS.update(text="Sent to {}: building the Blueprint...".format(label_of(entry)), ok=True)
+    _PENDING[request_id] = {"time": time.time(), "what": what, "project": label_of(entry), "folder": folder_of(entry),
+                            "engine": where.name}
+    _STATUS.update(text="Sent to {}: building the {}...".format(label_of(entry), where.makes), ok=True)
     if not bpy.app.background and not bpy.app.timers.is_registered(_wait):
         bpy.app.timers.register(_wait, first_interval=0.5, persistent=True)
     return request_id, messages
 
 
 def take_result(request_id):
-    """Unreal's answer to a send (dict), or None while it is working."""
+    """The engine's answer to a send (dict), or None while it is working."""
     path = os.path.join(bridge.bridge_dir(), "Results", request_id + ".json")
     if not os.path.isfile(path):
         return None
@@ -534,8 +580,8 @@ def _wait():
         waited = time.time() - _PENDING[request_id]["time"]
         if result is None:
             if waited > 900.0:
-                _PENDING.pop(request_id)
-                _STATUS.update(text="Unreal has not answered. Is it busy or closed?", ok=False)
+                name = _PENDING.pop(request_id)["engine"]
+                _STATUS.update(text="{} has not answered. Is it busy or closed?".format(name), ok=False)
             continue
         folder = _PENDING.pop(request_id).get("folder", "")
         lines = [result.get("summary", "")]

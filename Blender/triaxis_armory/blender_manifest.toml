@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "triaxis_armory"
-version = "1.3.2"
+version = "1.4.0"
 name = "TriaxisArmory"
 tagline = "Unreal and Unity weapons, ready to animate on ARP and Rigify"
 maintainer = "Diamond Era Games"

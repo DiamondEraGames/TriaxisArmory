@@ -6,7 +6,10 @@
 //       Requests/<id>.json    an import to do: the export folder, the .blend, which Blender (pid) takes it
 //       Exports/<id>/         the export: manifest.json, .ckmesh files
 //       TextureCache/         one image per texture version, reused by later exports
-//       Results/<id>.json     what Blender did
+//       Results/<id>.json     what Blender did, or what Unity did (Blender shows it)
+//       Unitys/<pid>.json     every open Unity project with this package (every 2 s): where Send to Unity can send
+//       ToUnity/<id>.json     what Blender wants built in Unity: the send folder and which Unity (pid) takes it
+//       Sends/<id>/           what Blender sent: scene.json, the character, animations, textures
 //
 // The per-user data folder: %LOCALAPPDATA% on Windows, ~/Library/Application Support on macOS, ~/.config on Linux.
 
@@ -52,6 +55,8 @@ namespace DiamondEraGames.TriaxisArmory.Core
         public static string ExportsDir => Path.Combine(Dir, "Exports");
         public static string ResultsDir => Path.Combine(Dir, "Results");
         public static string TextureCacheDir => Path.Combine(Dir, "TextureCache");
+        public static string UnitysDir => Path.Combine(Dir, "Unitys");
+        public static string ToUnityDir => Path.Combine(Dir, "ToUnity");
 
         public static string NewId()
         {
@@ -106,6 +111,64 @@ namespace DiamondEraGames.TriaxisArmory.Core
                 if (IsBlenderProcess(pid)) return pid;
             }
             return 0;
+        }
+
+        // ------------------------------------------------------------------------------------------------------------
+        // Send to Unity
+        // ------------------------------------------------------------------------------------------------------------
+        static string BeatPath => Path.Combine(UnitysDir, Process.GetCurrentProcess().Id + ".json");
+
+        /// <summary>Tells Blender that this project is open and takes what it sends.</summary>
+        public static void BeatUnity(string project, string projectFolder, string engine, string plugin, double started)
+        {
+            var beat = new JObject()
+                .Add("pid", Process.GetCurrentProcess().Id)
+                .Add("project", project)
+                .Add("project_file", projectFolder.Replace('\\', '/').TrimEnd('/') + "/Assets")   // Blender shows its folder
+                .Add("engine", engine)
+                .Add("plugin", plugin)
+                .Add("takes_sends", true)
+                .Add("started", started)
+                .Add("time", UnixNow());
+            Files.WriteText(BeatPath, Json.Write(beat));
+        }
+
+        public static void EndBeat()
+        {
+            try { File.Delete(BeatPath); }
+            catch (Exception) { }   // the folder is gone, or Blender reads it: it is old in 15 seconds
+        }
+
+        /// <summary>The oldest send for this Unity: its id and folder. It is taken, so it does not come again.</summary>
+        public static bool TakeSend(out string id, out string folder)
+        {
+            id = folder = "";
+            if (!Directory.Exists(ToUnityDir)) return false;
+            int me = Process.GetCurrentProcess().Id;
+            var mine = new List<KeyValuePair<string, JObject>>();
+            foreach (string path in Directory.GetFiles(ToUnityDir, "*.json"))
+            {
+                var request = ReadJson(path);
+                if (request != null && (int)request.Num("target_pid") == me) mine.Add(new KeyValuePair<string, JObject>(path, request));
+            }
+            mine.Sort((a, b) => a.Value.Num("time").CompareTo(b.Value.Num("time")));
+            foreach (var one in mine)
+            {
+                try { File.Delete(one.Key); }
+                catch (IOException) { continue; }   // still being written: the next look
+                id = one.Value.Str("id");
+                folder = one.Value.Str("folder");
+                if (id.Length > 0 && folder.Length > 0) return true;
+            }
+            return false;
+        }
+
+        public static void Answer(string id, bool ok, string summary, List<string> messages)
+        {
+            var list = new List<object>();
+            foreach (string message in messages) list.Add(message);
+            Files.WriteText(Path.Combine(ResultsDir, id + ".json"), Json.Write(new JObject()
+                .Add("id", id).Add("ok", ok).Add("summary", summary).Add("messages", list).Add("time", UnixNow())));
         }
 
         /// <summary>
@@ -279,6 +342,8 @@ namespace DiamondEraGames.TriaxisArmory.Core
                 DeleteOlder(ResultsDir, "*.json", now.AddDays(-2));
                 DeleteOlder(RequestsDir, "*", now.AddDays(-1));
                 DeleteOlder(TextureCacheDir, "*", now.AddDays(-30));
+                DeleteOlder(ToUnityDir, "*", now.AddDays(-1));
+                DeleteOlder(UnitysDir, "*", now.AddDays(-1));
                 if (Directory.Exists(BlendersDir))
                     foreach (string beat in Directory.GetFiles(BlendersDir, "*.json"))
                         if (int.TryParse(Path.GetFileNameWithoutExtension(beat), out int pid) && !IsBlenderProcess(pid))

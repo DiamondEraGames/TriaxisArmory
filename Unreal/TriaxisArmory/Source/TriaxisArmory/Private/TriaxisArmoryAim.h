@@ -32,6 +32,12 @@ namespace TriaxisArmoryAim
 	/** The component Blueprint in Folder, made when it is not there yet. */
 	UBlueprint* FindOrCreate(const FString& Folder, bool& bOutCreated, FString& OutError);
 
+	/**
+	 * A Weapon Aim that 1.3.0 to 1.3.2 made: writes the sight's part of it anew (it never ran, so Sight Follow did
+	 * nothing). Everything else in it, and a sight's part somebody wrote themselves, stays. True when it changed.
+	 */
+	bool Repair(UBlueprint* Blueprint);
+
 	/** Sets a variable of a component made from the Blueprint (its template in a character's Blueprint). */
 	void SetString(UObject* Component, FName Variable, const FString& Value);
 	void SetBool(UObject* Component, FName Variable, bool bValue);

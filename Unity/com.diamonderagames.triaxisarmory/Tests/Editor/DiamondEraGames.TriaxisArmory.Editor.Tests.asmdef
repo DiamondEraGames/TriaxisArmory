@@ -2,6 +2,7 @@
     "name": "DiamondEraGames.TriaxisArmory.Editor.Tests",
     "rootNamespace": "DiamondEraGames.TriaxisArmory.Tests",
     "references": [
+        "DiamondEraGames.TriaxisArmory",
         "DiamondEraGames.TriaxisArmory.Editor",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"

@@ -16,6 +16,7 @@
 #include "GameFramework/PlayerController.h"
 #include "K2Node_FunctionEntry.h"
 #include "K2Node_FunctionResult.h"
+#include "K2Node_VariableSet.h"
 #include "Kismet/BlueprintMapLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetMathLibrary.h"
@@ -99,6 +100,82 @@ namespace TriaxisArmoryAimLocals
 		return Entries.Num() > 0 ? Entries[0] : nullptr;
 	}
 
+	void WriteBody(UBlueprint* Blueprint, UEdGraph* Graph, const TCHAR* Comment, TArray<FString>& Errors, TFunctionRef<void(FTriaxisGraphWriter&)> Lines)
+	{
+		FTriaxisGraphWriter G(Blueprint, Graph);
+		G.FunctionEntry();
+		if (Comment)
+		{
+			G.Comment(Comment);
+		}
+		Lines(G);
+		G.Layout();
+		Errors.Append(G.GetErrors());
+	}
+
+	void SightVariables(UBlueprint* Blueprint)
+	{
+		Variable(Blueprint, TEXT("SightRest"), Type(K2::PC_Struct, TBaseStructure<FTransform>::Get()), TEXT(""), false, TEXT("Where the aimed view is about to stay."));
+		Variable(Blueprint, TEXT("RestTime"), RealType(), TEXT("0.0"), false, TEXT("How long it has been there."));
+	}
+
+	UEdGraph* SightFunction(UBlueprint* Blueprint)
+	{
+		return Function(Blueprint, TEXT("FindSightHome"), TEXT("Where the sight belongs in the hand."), true);
+	}
+
+	/** Where the sight is in the hand while aimed in: a new component's, and what Repair writes into an older one. */
+	void WriteSight(UBlueprint* Blueprint, UEdGraph* FindSightHome, UEdGraph* FollowSight, TArray<FString>& Errors)
+	{
+		UClass* Scene = USceneComponent::StaticClass();
+		UClass* Math = UKismetMathLibrary::StaticClass();
+		auto Body = [&](UEdGraph* Graph, const TCHAR* Comment, TFunctionRef<void(FTriaxisGraphWriter&)> Lines) { WriteBody(Blueprint, Graph, Comment, Errors, Lines); };
+		auto And = [&](FTriaxisGraphWriter& G, UEdGraphPin* A, UEdGraphPin* B) { return G.Call(Math, TEXT("BooleanAND"), { { TEXT("A"), A }, { TEXT("B"), B } }); };
+		auto World = [&](FTriaxisGraphWriter& G, FName Part) { return G.Call(Scene, TEXT("K2_GetComponentToWorld"), {}, G.Get(Part)); };
+		auto Live = [&](FTriaxisGraphWriter& G) { return G.Call(Math, TEXT("MakeRelativeTransform"), { { TEXT("A"), World(G, TEXT("AimedView")) }, { TEXT("RelativeTo"), World(G, TEXT("Moved")) } }); };
+		auto NearTo = [&](FTriaxisGraphWriter& G, UEdGraphPin* Place, FName Other)
+		{
+			return G.Call(Math, TEXT("NearlyEqual_TransformTransform"), { { TEXT("A"), Place }, { TEXT("B"), G.Get(Other) }, { TEXT("LocationTolerance"), TEXT("3.0") }, { TEXT("RotationTolerance"), TEXT("0.1") }, { TEXT("Scale3DTolerance"), TEXT("1.0") } });
+		};
+		auto Rests = [&](FTriaxisGraphWriter& G)
+		{
+			G.Set(TEXT("SightRest"), Live(G));
+			G.Set(TEXT("RestTime"), TEXT("0.0"));
+		};
+		Body(FindSightHome, TEXT("The sight's own place: where it is while aiming in, and later wherever it stays for a second.\nSo aiming that began in the middle of a reload ends in the middle of the screen too."), [&](FTriaxisGraphWriter& G)
+		{
+			G.If(And(G, G.Get(TEXT("WantsToAim")), G.Call(Math, TEXT("Less_DoubleDouble"), { { TEXT("A"), G.Get(TEXT("AimAmount")) }, { TEXT("B"), TEXT("1.0") } })),
+				[&]()
+				{
+					G.Set(TEXT("SightHome"), Live(G));
+					Rests(G);
+				},
+				[&]()
+				{
+					G.If(NearTo(G, Live(G), TEXT("SightRest")),
+						[&]()
+						{
+							UEdGraphPin* Frame = G.Call(Math, TEXT("FMin"), { { TEXT("A"), G.Call(UGameplayStatics::StaticClass(), TEXT("GetWorldDeltaSeconds")) }, { TEXT("B"), TEXT("0.1") } });
+							G.Set(TEXT("RestTime"), G.Call(Math, TEXT("Add_DoubleDouble"), { { TEXT("A"), G.Get(TEXT("RestTime")) }, { TEXT("B"), Frame } }));
+							G.If(G.Call(Math, TEXT("GreaterEqual_DoubleDouble"), { { TEXT("A"), G.Get(TEXT("RestTime")) }, { TEXT("B"), TEXT("1.0") } }), [&]()
+							{
+								G.Set(TEXT("SightHome"), G.Get(TEXT("SightRest")));
+							});
+						},
+						[&]() { Rests(G); });
+				});
+		});
+
+		Body(FollowSight, TEXT("The arms breathe and sway with their animation: the sight stays in the middle all the same.\nFast moves (a shot's kick) still show, and so do big ones (a reload)."), [&](FTriaxisGraphWriter& G)
+		{
+			G.Call(nullptr, TEXT("FindSightHome"));
+			UEdGraphPin* Now = Live(G);
+			UEdGraphPin* Goal = G.Call(Math, TEXT("SelectTransform"), { { TEXT("A"), Now }, { TEXT("B"), G.Get(TEXT("SightHome")) }, { TEXT("bPickA"), NearTo(G, Now, TEXT("SightHome")) } });
+			G.Set(TEXT("SightPlace"), G.Call(Math, TEXT("TInterpTo"), { { TEXT("Current"), G.Get(TEXT("SightPlace")) }, { TEXT("Target"), Goal },
+				{ TEXT("DeltaTime"), G.Call(UGameplayStatics::StaticClass(), TEXT("GetWorldDeltaSeconds")) }, { TEXT("InterpSpeed"), G.Get(TEXT("SightFollow")) } }));
+		});
+	}
+
 	/** Writes the variables, functions and events. */
 	void Write(UBlueprint* Blueprint, TArray<FString>& Errors)
 	{
@@ -135,7 +212,8 @@ namespace TriaxisArmoryAimLocals
 		Variable(Blueprint, TEXT("Moved"), Type(K2::PC_Object, Scene), TEXT(""), false, TEXT("What aiming moves: the arms, or a weapon without arms."));
 		Variable(Blueprint, TEXT("MovedPlace"), Type(K2::PC_Struct, Transform), TEXT(""), false, TEXT("Its place at the hip."));
 		Variable(Blueprint, TEXT("SightPlace"), Type(K2::PC_Struct, Transform), TEXT(""), false, TEXT("The aimed view's place on it."));
-		Variable(Blueprint, TEXT("SightHome"), Type(K2::PC_Struct, Transform), TEXT(""), false, TEXT("The aimed view's place on it when aiming in ended."));
+		Variable(Blueprint, TEXT("SightHome"), Type(K2::PC_Struct, Transform), TEXT(""), false, TEXT("The aimed view's place on it when aiming in ended, or where it stayed for a second since."));
+		SightVariables(Blueprint);
 		Variable(Blueprint, TEXT("CameraPlace"), Type(K2::PC_Struct, Transform), TEXT(""), false, TEXT("The camera's place at the hip."));
 		Variable(Blueprint, TEXT("CameraRotation"), Type(K2::PC_Struct, TBaseStructure<FRotator>::Get()), TEXT(""), false, TEXT("Where the camera looks this frame."));
 		Variable(Blueprint, TEXT("CameraLocation"), Type(K2::PC_Struct, TBaseStructure<FVector>::Get()), TEXT(""), false, TEXT("Where the camera is this frame."));
@@ -151,6 +229,7 @@ namespace TriaxisArmoryAimLocals
 		UEdGraph* IsAimKeyDown = Function(Blueprint, TEXT("IsAimKeyDown"), TEXT("The player holds the aim key."), true);
 		UEdGraph* StartAim = Function(Blueprint, TEXT("StartAim"), TEXT("Aiming begins: finds the sight of the weapon that shows."), true);
 		UEdGraph* RememberHip = Function(Blueprint, TEXT("RememberHip"), TEXT("Remembers where everything is at the hip."), true);
+		UEdGraph* FindSightHome = SightFunction(Blueprint);
 		UEdGraph* FollowSight = Function(Blueprint, TEXT("FollowSight"), TEXT("The sight's place in the hand this frame."), true);
 		UEdGraph* FindCameraRotation = Function(Blueprint, TEXT("FindCameraRotation"), TEXT("Where the camera looks this frame."), true);
 		UEdGraph* ApplyAim = Function(Blueprint, TEXT("ApplyAim"), TEXT("Moves everything to Aim Amount."), true);
@@ -174,18 +253,7 @@ namespace TriaxisArmoryAimLocals
 		}
 		FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
 
-		auto Body = [&](UEdGraph* Graph, const TCHAR* Comment, TFunctionRef<void(FTriaxisGraphWriter&)> Lines)
-		{
-			FTriaxisGraphWriter G(Blueprint, Graph);
-			G.FunctionEntry();
-			if (Comment)
-			{
-				G.Comment(Comment);
-			}
-			Lines(G);
-			G.Layout();
-			Errors.Append(G.GetErrors());
-		};
+		auto Body = [&](UEdGraph* Graph, const TCHAR* Comment, TFunctionRef<void(FTriaxisGraphWriter&)> Lines) { WriteBody(Blueprint, Graph, Comment, Errors, Lines); };
 		auto And = [&](FTriaxisGraphWriter& G, UEdGraphPin* A, UEdGraphPin* B) { return G.Call(Math, TEXT("BooleanAND"), { { TEXT("A"), A }, { TEXT("B"), B } }); };
 		auto Valid = [&](FTriaxisGraphWriter& G, FName Name) { return G.Call(System, TEXT("IsValid"), { { TEXT("Object"), G.Get(Name) } }); };
 		auto Owner = [&](FTriaxisGraphWriter& G) { return G.Call(Component, TEXT("GetOwner")); };
@@ -265,19 +333,7 @@ namespace TriaxisArmoryAimLocals
 			});
 		});
 
-		Body(FollowSight, TEXT("The arms breathe and sway with their animation: the sight stays in the middle all the same.\nFast moves (a shot's kick) still show, and so do big ones (a reload)."), [&](FTriaxisGraphWriter& G)
-		{
-			auto Live = [&]() { return G.Call(Math, TEXT("MakeRelativeTransform"), { { TEXT("A"), World(G, TEXT("AimedView")) }, { TEXT("RelativeTo"), World(G, TEXT("Moved")) } }); };
-			G.If(And(G, G.Get(TEXT("WantsToAim")), G.Call(Math, TEXT("Less_DoubleDouble"), { { TEXT("A"), G.Get(TEXT("AimAmount")) }, { TEXT("B"), TEXT("1.0") } })), [&]()
-			{
-				G.Set(TEXT("SightHome"), Live());
-			});
-			UEdGraphPin* Now = Live();
-			UEdGraphPin* Near = G.Call(Math, TEXT("NearlyEqual_TransformTransform"), { { TEXT("A"), Now }, { TEXT("B"), G.Get(TEXT("SightHome")) }, { TEXT("LocationTolerance"), TEXT("3.0") }, { TEXT("RotationTolerance"), TEXT("0.1") }, { TEXT("Scale3DTolerance"), TEXT("1.0") } });
-			UEdGraphPin* Goal = G.Call(Math, TEXT("SelectTransform"), { { TEXT("A"), Now }, { TEXT("B"), G.Get(TEXT("SightHome")) }, { TEXT("bPickA"), Near } });
-			G.Set(TEXT("SightPlace"), G.Call(Math, TEXT("TInterpTo"), { { TEXT("Current"), G.Get(TEXT("SightPlace")) }, { TEXT("Target"), Goal },
-				{ TEXT("DeltaTime"), G.Call(UGameplayStatics::StaticClass(), TEXT("GetWorldDeltaSeconds")) }, { TEXT("InterpSpeed"), G.Get(TEXT("SightFollow")) } }));
-		});
+		WriteSight(Blueprint, FindSightHome, FollowSight, Errors);
 
 		Body(FindCameraRotation, TEXT("A camera that follows the controller turns after this component's tick: the controller knows its rotation already."), [&](FTriaxisGraphWriter& G)
 		{
@@ -479,6 +535,56 @@ UBlueprint* TriaxisArmoryAim::FindOrCreate(const FString& Folder, bool& bOutCrea
 	Package->MarkPackageDirty();
 	bOutCreated = true;
 	return Blueprint;
+}
+
+bool TriaxisArmoryAim::Repair(UBlueprint* Blueprint)
+{
+	using namespace TriaxisArmoryAimLocals;
+	UEdGraph* FollowSight = nullptr;
+	for (UEdGraph* Graph : Blueprint->FunctionGraphs)
+	{
+		if (Graph && Graph->GetFName() == TEXT("FindSightHome"))
+		{
+			return false;
+		}
+		FollowSight = Graph && Graph->GetFName() == TEXT("FollowSight") ? Graph : FollowSight;
+	}
+	// 1.3.0 to 1.3.2 wrote the step that moves the sight without a line to it: it never ran. Anything else there is the user's.
+	TArray<UK2Node_VariableSet*> Sets;
+	if (FollowSight)
+	{
+		FollowSight->GetNodesOfClass(Sets);
+	}
+	const bool bBroken = Sets.ContainsByPredicate([](const UK2Node_VariableSet* Node)
+	{
+		const UEdGraphPin* In = Node->FindPin(K2::PN_Execute);
+		return Node->GetVarName() == TEXT("SightPlace") && In && In->LinkedTo.Num() == 0;
+	});
+	if (!bBroken)
+	{
+		return false;
+	}
+	Blueprint->Modify();
+	FollowSight->Modify();
+	for (UEdGraphNode* Node : TArray<UEdGraphNode*>(FollowSight->Nodes))
+	{
+		if (!Node->IsA<UK2Node_FunctionEntry>())
+		{
+			FBlueprintEditorUtils::RemoveNode(Blueprint, Node, true);
+		}
+	}
+	SightVariables(Blueprint);
+	UEdGraph* FindSightHome = SightFunction(Blueprint);
+	FBlueprintEditorUtils::MarkBlueprintAsStructurallyModified(Blueprint);
+	TArray<FString> Errors;
+	WriteSight(Blueprint, FindSightHome, FollowSight, Errors);
+	FKismetEditorUtilities::CompileBlueprint(Blueprint);
+	for (const FString& Error : Errors)
+	{
+		UE_LOG(LogTriaxisArmory, Warning, TEXT("%s: %s"), *Blueprint->GetName(), *Error);
+	}
+	Blueprint->MarkPackageDirty();
+	return true;
 }
 
 void TriaxisArmoryAim::SetString(UObject* Component, FName Variable, const FString& Value)

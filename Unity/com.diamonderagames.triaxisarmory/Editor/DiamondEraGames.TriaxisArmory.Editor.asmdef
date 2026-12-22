@@ -1,7 +1,9 @@
 {
     "name": "DiamondEraGames.TriaxisArmory.Editor",
     "rootNamespace": "DiamondEraGames.TriaxisArmory",
-    "references": [],
+    "references": [
+        "DiamondEraGames.TriaxisArmory"
+    ],
     "includePlatforms": [
         "Editor"
     ],

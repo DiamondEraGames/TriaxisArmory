@@ -110,6 +110,10 @@ void FTriaxisGraphWriter::Feed(UEdGraphPin* Pin, const FInput& Input)
 void FTriaxisGraphWriter::Continue(UEdGraphNode* Node)
 {
 	UEdGraphPin* In = Node->FindPin(UEdGraphSchema_K2::PN_Execute);
+	if (In && !Line)
+	{
+		Errors.Add(FString::Printf(TEXT("%s in %s would never run: the line ended before it"), *Node->GetNodeTitle(ENodeTitleType::ListView).ToString(), *Graph->GetName()));
+	}
 	if (In && Line)
 	{
 		GetDefault<UEdGraphSchema_K2>()->TryCreateConnection(Line, In);

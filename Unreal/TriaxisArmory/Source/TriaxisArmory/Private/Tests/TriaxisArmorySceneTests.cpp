@@ -25,12 +25,17 @@
 #include "TriaxisArmoryParts.h"
 #include "TriaxisArmorySend.h"
 #include "TriaxisArmoryTransfer.h"
+#include "AssetToolsModule.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "ContentBrowserMenuContexts.h"
 #include "Dom/JsonObject.h"
+#include "EdGraph/EdGraph.h"
+#include "EdGraph/EdGraphNode.h"
+#include "EdGraph/EdGraphPin.h"
+#include "EdGraphSchema_K2.h"
 #include "Editor.h"
 #include "Engine/Blueprint.h"
 #include "Engine/BlueprintGeneratedClass.h"
@@ -44,6 +49,7 @@
 #include "GameFramework/WorldSettings.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformProcess.h"
+#include "Kismet2/BlueprintEditorUtils.h"
 #include "Kismet2/KismetEditorUtilities.h"
 #include "Misc/EngineVersionComparison.h"
 #include "Misc/FileHelper.h"
@@ -634,10 +640,24 @@ bool FTriaxisArmorySendAimTest::RunTest(const FString& Parameters)
 		}
 		FTestPlay Play(Blueprint);
 		UActorComponent* Aim = Play.Find<UActorComponent>(TEXT("WeaponAim"));
+		TArray<UEdGraph*> Graphs;
+		if (const UBlueprint* Made = Aim ? Cast<UBlueprint>(Aim->GetClass()->ClassGeneratedBy) : nullptr)
+		{
+			Made->GetAllGraphs(Graphs);
+		}
+		TestTrue(TEXT("Weapon Aim's graphs"), Graphs.Num() > 10);
+		for (const UEdGraph* Graph : Graphs)
+		{
+			for (const UEdGraphNode* Node : Graph->Nodes)
+			{
+				const UEdGraphPin* In = Node->FindPin(UEdGraphSchema_K2::PN_Execute, EGPD_Input);
+				TestTrue(FString::Printf(TEXT("%s in %s runs"), *Node->GetNodeTitle(ENodeTitleType::ListView).ToString(), *Graph->GetName()), !In || In->LinkedTo.Num() > 0);
+			}
+		}
 		UCameraComponent* Camera = Play.Find<UCameraComponent>(bFullBody ? TEXT("PlayerCamera") : TEXT("FirstPersonCamera"));
 		USceneComponent* Rifle = Play.Find<USceneComponent>(TEXT("Rifle"));
 		USceneComponent* Pistol = Play.Find<USceneComponent>(TEXT("Pistol"));
-		const USceneComponent* RifleView = Play.Find<USceneComponent>(TEXT("Rifle_AimedView"));
+		USceneComponent* RifleView = Play.Find<USceneComponent>(TEXT("Rifle_AimedView"));
 		const USceneComponent* PistolView = Play.Find<USceneComponent>(TEXT("Pistol_AimedView"));
 		if (!TestTrue(TEXT("everything plays"), Aim && Camera && Rifle && Pistol && RifleView && PistolView))
 		{
@@ -654,6 +674,26 @@ bool FTriaxisArmorySendAimTest::RunTest(const FString& Parameters)
 		Play.Tick(30);
 		TestTrue(What + TEXT("aimed: the camera looks through the sight"), Near(RifleView->GetComponentTransform(), Camera->GetComponentTransform(), 0.02, 0.05));
 		TestEqual(What + TEXT("aimed field of view"), Camera->FieldOfView, 60.0f, 0.01f);
+		if (!bFullBody)
+		{
+			// A big move of the hand (a reload) shows; where the sight then stays is the middle, wherever aiming began.
+			auto Off = [&]() { return FVector::Dist(RifleView->GetComponentLocation(), Camera->GetComponentLocation()); };
+			const FVector Place = RifleView->GetRelativeLocation();
+			const double Cm = 1.0 / Rifle->GetComponentScale().Z;
+			RifleView->SetRelativeLocation(Place + FVector(0, 0, 2.0 * Cm));
+			Play.Tick(2);
+			TestTrue(FString::Printf(TEXT("a small move shows for a moment: %.2f cm"), Off()), Off() > 0.5);
+			Play.Tick(60);
+			TestTrue(FString::Printf(TEXT("and the sight follows it: %.3f cm"), Off()), Off() < 0.02);
+			RifleView->SetRelativeLocation(Place + FVector(0, 0, 10.0 * Cm));
+			Play.Tick(30);
+			TestTrue(FString::Printf(TEXT("a big move shows: %.2f cm"), Off()), Off() > 8.0);
+			Play.Tick(90);
+			TestTrue(FString::Printf(TEXT("where the sight stays is the middle: %.3f cm"), Off()), Off() < 0.02);
+			RifleView->SetRelativeLocation(Place);
+			Play.Tick(120);
+			TestTrue(FString::Printf(TEXT("and again: %.3f cm"), Off()), Off() < 0.02);
+		}
 		TestTrue(What + (bFullBody ? TEXT("the camera went to the sight") : TEXT("the camera stayed")), bFullBody == (FVector::Dist(HipCamera.GetLocation(), Camera->GetComponentLocation()) > 1.0));
 		Play.Call(Aim, TEXT("AimOut"));
 		Play.Tick(30);
@@ -670,6 +710,102 @@ bool FTriaxisArmorySendAimTest::RunTest(const FString& Parameters)
 		Play.Call(Aim, TEXT("AimIn"));
 		Play.Tick(30);
 		TestTrue(What + TEXT("aims through its own sight"), Near(PistolView->GetComponentTransform(), Camera->GetComponentTransform(), 0.02, 0.05));
+	}
+	return true;
+}
+
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FTriaxisArmorySendRepairAimTest, "TriaxisArmory.Send.RepairAim", TRIAXIS_SCENE_TEST_FLAGS)
+bool FTriaxisArmorySendRepairAimTest::RunTest(const FString& Parameters)
+{
+	using namespace TriaxisArmorySceneTests;
+	const FCleanUp CleanUp;
+	auto GraphOf = [](UBlueprint* Blueprint, FName Name) -> UEdGraph*
+	{
+		TObjectPtr<UEdGraph>* Found = Blueprint->FunctionGraphs.FindByPredicate([&](const UEdGraph* Graph) { return Graph && Graph->GetFName() == Name; });
+		return Found ? Found->Get() : nullptr;
+	};
+	auto SightRuns = [&](UBlueprint* Blueprint)
+	{
+		UEdGraph* Graph = GraphOf(Blueprint, TEXT("FollowSight"));
+		int32 Lines = 0;
+		for (const UEdGraphNode* Node : Graph ? Graph->Nodes : decltype(Graph->Nodes)())
+		{
+			const UEdGraphPin* In = Node->FindPin(UEdGraphSchema_K2::PN_Execute, EGPD_Input);
+			if (In && In->LinkedTo.Num() == 0)
+			{
+				AddInfo(FString::Printf(TEXT("does not run: %s"), *Node->GetNodeTitle(ENodeTitleType::ListView).ToString()));
+				return false;
+			}
+			Lines += In ? 1 : 0;
+		}
+		return Lines > 0;
+	};
+	bool bCreated = false;
+	FString Error;
+	const FString Real = FPlatformMisc::GetEnvironmentVariable(TEXT("TRIAXIS_OLD_AIM"));
+	UBlueprint* Old = nullptr;
+	if (!Real.IsEmpty())
+	{
+		UBlueprint* Source = LoadObject<UBlueprint>(nullptr, *Real);
+		Old = Source ? Cast<UBlueprint>(FAssetToolsModule::GetModule().Get().DuplicateAsset(TEXT("BPC_WeaponAim"), TEXT("/Game/TriaxisArmoryTest/Repair"), Source)) : nullptr;
+		AddInfo(FString::Printf(TEXT("a real one: %s"), *Real));
+	}
+	else
+	{
+		Old = TriaxisArmoryAim::FindOrCreate(TEXT("/Game/TriaxisArmoryTest/Repair"), bCreated, Error);
+		if (Old)
+		{
+			TestFalse(TEXT("a new one needs no repair"), TriaxisArmoryAim::Repair(Old));
+			FBlueprintEditorUtils::RemoveGraph(Old, GraphOf(Old, TEXT("FindSightHome")));
+			for (UEdGraphNode* Node : TArray<UEdGraphNode*>(GraphOf(Old, TEXT("FollowSight"))->Nodes))
+			{
+				const UEdGraphPin* In = Node->FindPin(UEdGraphSchema_K2::PN_Execute, EGPD_Input);
+				if (In && Node->GetNodeTitle(ENodeTitleType::ListView).ToString().Contains(TEXT("Find Sight Home")))
+				{
+					FBlueprintEditorUtils::RemoveNode(Old, Node, true);
+				}
+			}
+			FBlueprintEditorUtils::RemoveMemberVariable(Old, TEXT("SightRest"));
+			FBlueprintEditorUtils::RemoveMemberVariable(Old, TEXT("RestTime"));
+		}
+	}
+	if (!TestNotNull(TEXT("an old Weapon Aim"), Old))
+	{
+		return false;
+	}
+	const int32 Graphs = Old->FunctionGraphs.Num(), Events = Old->UbergraphPages.Num() > 0 ? Old->UbergraphPages[0]->Nodes.Num() : 0;
+	TestFalse(TEXT("its sight does not run"), SightRuns(Old));
+	FBlueprintEditorUtils::AddMemberVariable(Old, TEXT("Mine"), FEdGraphPinType(UEdGraphSchema_K2::PC_Boolean, NAME_None, nullptr, EPinContainerType::None, false, FEdGraphTerminalType()));
+
+	// The next send finds it, and mends it.
+	const FTestSend Scene = TwoWeapons(TEXT("Repair"));
+	const FTriaxisBuildResult Built = Build(*this, Scene, TEXT("Repair"));
+	for (const FString& Message : Built.Messages)
+	{
+		AddInfo(Message);
+	}
+	TestTrue(TEXT("the message says so"), Built.Messages.ContainsByPredicate([](const FString& Message) { return Message.Contains(TEXT("Sight Follow")); }));
+	TestTrue(TEXT("its sight runs"), SightRuns(Old));
+	TestEqual(TEXT("one function more"), Old->FunctionGraphs.Num(), Graphs + 1);
+	TestEqual(TEXT("the events are as they were"), Old->UbergraphPages.Num() > 0 ? Old->UbergraphPages[0]->Nodes.Num() : 0, Events);
+	TestTrue(TEXT("what the user added is there"), FBlueprintEditorUtils::FindNewVariableIndex(Old, TEXT("Mine")) != INDEX_NONE);
+	TestTrue(TEXT("it compiles"), Old->Status == BS_UpToDate || Old->Status == BS_UpToDateWithWarnings);
+	TestFalse(TEXT("once is enough"), TriaxisArmoryAim::Repair(Old));
+	if (Built.Blueprint)
+	{
+		FTestPlay Play(Built.Blueprint);
+		USceneComponent* View = Play.Find<USceneComponent>(TEXT("Rifle_AimedView"));
+		const USceneComponent* Camera = Play.Find<USceneComponent>(TEXT("FirstPersonCamera"));
+		const USceneComponent* Rifle = Play.Find<USceneComponent>(TEXT("Rifle"));
+		if (TestTrue(TEXT("it plays"), View && Camera && Rifle))
+		{
+			Play.Call(Play.Find<UActorComponent>(TEXT("WeaponAim")), TEXT("AimIn"));
+			Play.Tick(40);
+			View->SetRelativeLocation(View->GetRelativeLocation() + FVector(0, 0, 2.0 / Rifle->GetComponentScale().Z));
+			Play.Tick(60);
+			const double Off = FVector::Dist(View->GetComponentLocation(), Camera->GetComponentLocation());
+			TestTrue(FString::Printf(TEXT("the sight follows: %.3f cm"), Off), Off < 0.02);
+		}
 	}
 	return true;
 }

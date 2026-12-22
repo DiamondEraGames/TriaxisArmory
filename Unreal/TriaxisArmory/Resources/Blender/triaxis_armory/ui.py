@@ -431,9 +431,9 @@ class TRIAXIS_OT_reset_view(_ArmoryOperator, bpy.types.Operator):
 
 
 class TRIAXIS_OT_send_target(bpy.types.Operator):
-    """Send to this open Unreal project"""
+    """Send to this open project"""
     bl_idname = "triaxis_armory.send_target"
-    bl_label = "Choose the Unreal Project"
+    bl_label = "Choose the Project"
     bl_options = {"INTERNAL"}
 
     project_file: StringProperty()
@@ -443,38 +443,47 @@ class TRIAXIS_OT_send_target(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class TRIAXIS_MT_unreals(bpy.types.Menu):
-    bl_idname = "TRIAXIS_MT_unreals"
-    bl_label = "Unreal Project"
+class TRIAXIS_MT_projects(bpy.types.Menu):
+    bl_idname = "TRIAXIS_MT_projects"
+    bl_label = "Open Project"
 
-    def draw(self, _context):
-        for entry in sender.unreals():
+    def draw(self, context):
+        for entry in sender.projects(sender.engine(context.scene.triaxis_armory)):
             self.layout.operator(TRIAXIS_OT_send_target.bl_idname, text="{}  {}".format(
                 sender.label_of(entry), sender.folder_of(entry))).project_file = entry.get("project_file", "")
 
 
 class TRIAXIS_OT_send(_ArmoryOperator, bpy.types.Operator):
-    """Build a Blueprint in Unreal from what you see here: the camera, the character with its animations, the weapon in
-its hand and the attachments on it, each in its place under its parent, with aiming in. Sending again updates it"""
+    """Build a Blueprint (Unreal) or prefab (Unity) from what you see here: the camera, the character with its animations,
+the weapon in its hand and the attachments on it, each in its place under its parent, with aiming in"""
     bl_idname = "triaxis_armory.send"
-    bl_label = "Send to Unreal"
+    bl_label = "Send to Unreal or Unity"
     bl_options = {"REGISTER"}
+
+    @classmethod
+    def description(cls, context, _properties):
+        where = sender.engine(context.scene.triaxis_armory)
+        return ("Build a {} in {} from what you see here: the camera, the character with its animations, the weapon in its "
+                "hand and the attachments on it, each in its place under its parent, with aiming in. Sending again updates "
+                "it").format(where.makes, where.name)
 
     @classmethod
     def poll(cls, context):
         if not super().poll(context):
-            cls.poll_message_set("Export weapons from Unreal into this file first")
+            cls.poll_message_set("Export weapons from Unreal or Unity into this file first")
             return False
-        if not sender.unreals():
-            cls.poll_message_set("Open your Unreal project first (it needs TriaxisArmory {} or newer)".format(sender.UNREAL_NEEDS))
+        where = sender.engine(context.scene.triaxis_armory)
+        if not sender.projects(where):
+            cls.poll_message_set("Open your {} project first (it needs TriaxisArmory {} or newer)".format(where.name, where.needs))
             return False
         return True
 
     def execute(self, context):
         scene = context.scene
+        where = sender.engine(scene.triaxis_armory)
         entry = sender.pick(scene.triaxis_armory)
         if entry is None:
-            self.report({"ERROR"}, "No open Unreal project with TriaxisArmory was found.")
+            self.report({"ERROR"}, "No open {} project with TriaxisArmory was found.".format(where.name))
             return {"CANCELLED"}
         wm = context.window_manager
         wm.progress_begin(0, 100)
@@ -487,8 +496,8 @@ its hand and the attachments on it, each in its place under its parent, with aim
             wm.progress_end()
         for message in messages:
             self.report({"WARNING"}, message)
-        self.report({"INFO"}, "Sent to {} in {}. Unreal is building the Blueprint.".format(
-            sender.label_of(entry), sender.folder_of(entry)))
+        self.report({"INFO"}, "Sent to {} in {}. {} is building the {}.".format(
+            sender.label_of(entry), sender.folder_of(entry), where.name, where.makes))
         return {"FINISHED"}
 
 
@@ -775,27 +784,31 @@ class TRIAXIS_PT_send(bpy.types.Panel):
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
     bl_category = "TriaxisArmory"
-    bl_label = "Send to Unreal"
+    bl_label = ""                     # draw_header: Send to Unreal, Send to Unity
     bl_parent_id = "TRIAXIS_PT_main"
 
     @classmethod
     def poll(cls, context):
         return len(context.scene.triaxis_armory.weapons) > 0
 
+    def draw_header(self, context):
+        self.layout.label(text="Send to " + sender.engine(context.scene.triaxis_armory).name)
+
     def draw(self, context):
         layout = self.layout
         scene = context.scene
         st = scene.triaxis_armory
         width = _width(context)
-        found = sender.unreals()
+        where = sender.engine(st)
+        found = sender.projects(where)
         if not found:
-            _wrapped(layout, "Open your Unreal project: it shows up here. It needs TriaxisArmory {} or newer.".format(
-                sender.UNREAL_NEEDS), width, icon="INFO")
+            _wrapped(layout, "Open your {} project: it shows up here. It needs TriaxisArmory {} or newer.".format(
+                where.name, where.needs), width, icon="INFO")
         else:
             entry = sender.pick(st)
             row = layout.row()
             if len(found) > 1:
-                row.menu(TRIAXIS_MT_unreals.bl_idname, text=sender.label_of(entry), icon="LINKED")
+                row.menu(TRIAXIS_MT_projects.bl_idname, text=sender.label_of(entry), icon="LINKED")
             else:
                 row.label(text=sender.label_of(entry), icon="LINKED")
             _wrapped(layout, sender.folder_of(entry), width)
@@ -803,13 +816,13 @@ class TRIAXIS_PT_send(bpy.types.Panel):
         column.use_property_split = True
         column.use_property_decorate = False
         column.prop(st, "send_name", placeholder=sender.default_name(scene))
-        column.prop(st, "send_folder")
+        column.prop(st, where.folder_property)
         column.prop(st, "send_view")
         column.row().prop(st, "send_weapons", expand=True)
         column.row().prop(st, "send_actions", expand=True)
         row = layout.row()
         row.scale_y = 1.4
-        row.operator(TRIAXIS_OT_send.bl_idname, icon="EXPORT")
+        row.operator(TRIAXIS_OT_send.bl_idname, text="Send to " + where.name, icon="EXPORT")
         text, ok, waiting = sender.status()
         if text:
             _wrapped(layout, text, width, icon="SORTTIME" if waiting else ("CHECKMARK" if ok else "ERROR"))
@@ -846,11 +859,12 @@ class TRIAXIS_PT_help(bpy.types.Panel):
             "camera (Aim: anything in between); a scope that is on the weapon is looked through. The sliders set the view "
             "of each weapon and sight. Select Camera opens the camera's own values, to move or key it.",
             "9. All Actions (Action Editor, or Shift+A over it) shows every action of the file at once.",
-            "10. Send to Unreal (your Unreal project open): Unreal gets a Blueprint with the camera, the character and its "
-            "animations, the weapon in its hand and the attachments on it, each where you see it here, and aiming in. "
-            "Attachments that still wait beside the weapon stay out. Sending again updates the same Blueprint.",
-            "11. For your own character: in Unreal's Content Browser, right-click that Blueprint > TriaxisArmory > Add to "
-            "Character Blueprint, and pick your character. No code and no change to its graphs is needed.",
+            "10. Send to Unreal or Send to Unity (your project open; the weapon goes back to where it came from): the project "
+            "gets a Blueprint or a prefab with the camera, the character and its animations, the weapon in its hand and the "
+            "attachments on it, each where you see it here, and aiming in. Attachments that still wait beside the weapon "
+            "stay out. Sending again updates the same one.",
+            "11. For your own character: right-click it in Unreal's Content Browser or Unity's Project window > "
+            "TriaxisArmory > Add Weapons from Blender. No code and no change to your own setup is needed.",
         )
         for step in steps:
             _wrapped(self.layout, step, width)
@@ -939,7 +953,7 @@ CLASSES = (
     TRIAXIS_OT_reset_attachments, TRIAXIS_OT_frame_weapon, TRIAXIS_OT_assign_rig, TRIAXIS_OT_remove_rig,
     TRIAXIS_OT_put_in_hand, TRIAXIS_OT_select_control, TRIAXIS_OT_game_view, TRIAXIS_OT_aim, TRIAXIS_OT_reaim,
     TRIAXIS_OT_select_camera, TRIAXIS_OT_keep_camera, TRIAXIS_OT_reset_view, TRIAXIS_OT_send_target, TRIAXIS_OT_send,
-    TRIAXIS_OT_install, TRIAXIS_MT_unreals,
+    TRIAXIS_OT_install, TRIAXIS_MT_projects,
     TRIAXIS_UL_weapons, TRIAXIS_PT_main, TRIAXIS_PT_attachments, TRIAXIS_PT_rig, TRIAXIS_PT_view, TRIAXIS_PT_send,
     TRIAXIS_PT_help, TRIAXIS_PT_setup,
 )

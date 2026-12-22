@@ -1,4 +1,4 @@
-"""The character for Unreal: its meshes as one skinned mesh in the rest pose, a clean game skeleton, and its animation.
+"""The character for the game engine: its meshes as one skinned mesh in the rest pose, a clean game skeleton, and its animation.
 
 Everything is written in the character's own space (canonical space): the rig's ground point is the origin, +Z is up and
 the character looks along -Y, in metres, whatever way the rig stands in the scene or whatever scale an importer gave it.
@@ -382,10 +382,11 @@ def build_mesh(scene, rig_obj, meshes, skeleton, to_canonical, materials):
 # Materials
 # ---------------------------------------------------------------------------------------------------------------------
 class Materials:
-    """The character's materials and their images, for Unreal: what each Principled BSDF input reads."""
+    """The character's materials and their images, for the engine: what each Principled BSDF input reads. copies: the
+    image files it takes as they are (the others become PNGs)."""
 
-    def __init__(self, folder):
-        self.folder = folder
+    def __init__(self, folder, copies=(".png", ".jpg", ".jpeg", ".tga")):
+        self.folder, self.copies = folder, copies
         self.entries = []
         self._index = {}
         self._images = {}
@@ -464,7 +465,7 @@ class Materials:
         source = bpy.path.abspath(image.filepath, library=image.library) if image.filepath else ""
         extension = os.path.splitext(source)[1].lower()
         os.makedirs(self.folder, exist_ok=True)
-        if source and os.path.isfile(source) and not image.is_dirty and extension in (".png", ".jpg", ".jpeg", ".tga"):
+        if source and os.path.isfile(source) and not image.is_dirty and extension in self.copies:
             shutil.copyfile(source, os.path.join(self.folder, name + extension))
             return name + extension
         if not image.has_data and not image.packed_file and not (source and os.path.isfile(source)):

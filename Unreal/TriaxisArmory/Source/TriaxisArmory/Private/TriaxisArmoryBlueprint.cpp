@@ -508,6 +508,10 @@ FTriaxisBuildResult TriaxisArmoryBlueprint::Build(const FString& Dir, bool bSave
 	UBlueprint* Aim = TriaxisArmoryAim::FindOrCreate(Send.Folder, bAimCreated, Error);
 	if (Aim)
 	{
+		if (!bAimCreated && TriaxisArmoryAim::Repair(Aim))
+		{
+			Result.Messages.Add(TEXT("Weapon Aim is up to date now: the sight stays in the middle while the arms move (its setting Sight Follow)."));
+		}
 		Assets.AddPackage(Aim->GetPackage());
 	}
 	else
