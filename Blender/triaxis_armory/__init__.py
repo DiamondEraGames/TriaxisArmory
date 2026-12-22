@@ -12,11 +12,12 @@ Panel: 3D View > Sidebar (N) > TriaxisArmory.
 bl_info = {
     "name": "TriaxisArmory",
     "author": "Diamond Era Games",
-    "version": (1, 1, 2),
+    "version": (1, 3, 1),
     "blender": (4, 4, 0),   # slotted actions: the rig, the control and the weapon share one action
     "location": "3D View > Sidebar (N) > TriaxisArmory",
     "description": "Weapons and attachments from Unreal Engine 5 and Unity: one action per weapon, attachments "
-                   "sorted by kind, Assign Rig for Auto-Rig Pro, Rigify and Mixamo rigs",
+                   "sorted by kind, Assign Rig for Auto-Rig Pro, Rigify and Mixamo rigs, the player's view with aiming, "
+                   "Send to Unreal as a ready Blueprint",
     "category": "Animation",
 }
 
@@ -24,7 +25,8 @@ TRIAXIS_ARMORY = True   # marks this package for the launch script (whatever nam
 
 import bpy  # type: ignore
 
-from . import armory, bridge, ckmesh, common, importer, layout, materials, rig, state, ui  # noqa: F401
+from . import (action_grid, armory, bridge, character, ckmesh, common, importer, layout, materials, rig,  # noqa: F401
+               sender, sights, state, ui, view)
 
 
 def is_registered():
@@ -36,7 +38,9 @@ def register():
         return
     state.register()
     ui.register()
+    action_grid.register()
     armory.register()
+    view.register()
     bridge.register_handlers()
     bridge.start()
 
@@ -46,7 +50,9 @@ def unregister():
         return
     bridge.stop()
     bridge.unregister_handlers()
+    view.unregister()
     armory.unregister()
+    action_grid.unregister()
     ui.unregister()
     state.unregister()
 

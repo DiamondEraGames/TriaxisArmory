@@ -22,7 +22,7 @@ from . import common, state
 UPDATING = False          # set while this module changes things the update callbacks would react to
 MIRROR_PREFIX = "TA "     # NLA tracks copied from the holder onto the weapon control and the shown weapon
 _SEEN = {}                # scene name -> what the last check saw (_signature: actions, NLA, the active object)
-_NOTHING_SEEN = (0, 0, 0, (), 0, 0)
+_NOTHING_SEEN = (0, 0, 0, (), 0, 0, 0)
 _PENDING = set()          # scene names with a deferred action check
 
 
@@ -321,15 +321,33 @@ def sync_actions(scene):
         shown = weapon.uid == st.active_uid
         assign_action(root, action if shown else None)
         _mirror_nla(holder if shown else None, root)
+    _sync_camera(scene, st, action)
     _clear_strays(scene, st, holder)
     _remember(scene)
 
 
+def _sync_camera(scene, st, action):
+    """The game view's camera plays the holder's action too, in its own slot only: with no keys of its own it plays
+    nothing (never the character's slot)."""
+    camera = st.camera
+    if camera is None or camera.name not in bpy.data.objects or scene.objects.get(camera.name) is None:
+        return
+    assign_action(camera, action)
+    data = camera.animation_data
+    slot = getattr(data, "action_slot", None) if data is not None else None
+    if slot is not None and slot.identifier != "OB" + camera.name:
+        try:
+            data.action_slot = None
+        except (TypeError, RuntimeError, AttributeError):
+            pass
+
+
 def _plays_holder_action(st, obj):
-    """The objects sync_actions puts the holder's action on: the weapon control and the shown weapon's armature."""
+    """The objects sync_actions puts the holder's action on: the weapon control, the shown weapon's armature and the
+    game view's camera."""
     if obj is None:
         return False
-    if obj == st.control:
+    if obj == st.control or obj == st.camera:
         return True
     return obj.type == "ARMATURE" and obj == _active_root(st)
 
@@ -338,7 +356,8 @@ def _clear_strays(scene, st, holder):
     """TriaxisArmory's other objects (weapon meshes and parts, sockets, attachments, hidden weapons' armatures) never
     keep a weapon's action: one picked on them went to the holder (a file from 1.1.1 or older may still have one)."""
     for obj in armory_objects(scene):
-        if obj == holder or obj == st.control or (obj.get(common.P_ROLE) == "weapon" and obj.type == "ARMATURE"):
+        if obj == holder or obj == st.control or obj == st.camera \
+                or (obj.get(common.P_ROLE) == "weapon" and obj.type == "ARMATURE"):
             continue
         if weapon_of_action(current_action(obj)):
             _put_back(obj, None)
@@ -498,6 +517,9 @@ def refresh_visibility(scene):
             continue
         common.set_hidden(obj, hidden, layer)
     common.tag_redraw_all()
+    if st.camera is not None:
+        from . import view
+        view.refresh(scene)   # another weapon or another scope is shown: the game view follows
 
 
 def set_show_all(scene, show_all):
@@ -537,7 +559,7 @@ def check_actions(scene):
     holder_action = current_action(holder)
     picked_on = None
     if _pointer(holder_action) == seen[0]:
-        for obj, slot in ((st.control, 1), (_active_root(st), 2)):
+        for obj, slot in ((st.control, 1), (_active_root(st), 2), (st.camera, 6)):
             if obj is None or obj == holder or not _plays_holder_action(st, obj):
                 continue
             action = current_action(obj)
@@ -629,7 +651,8 @@ def _signature(scene):
     active = _active_object(scene)
     return (_pointer(current_action(holder)), _pointer(current_action(st.control)),
             _pointer(current_action(_active_root(st))), _nla_signature(holder),
-            active.as_pointer() if active is not None else 0, _pointer(current_action(active)))
+            active.as_pointer() if active is not None else 0, _pointer(current_action(active)),
+            _pointer(current_action(st.camera)))
 
 
 @persistent

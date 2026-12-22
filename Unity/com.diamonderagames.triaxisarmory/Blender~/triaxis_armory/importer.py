@@ -435,6 +435,13 @@ def import_attachment(scene, item, category, export_dir, cache, settings, report
                                           settings.get("attachment_forward", "AUTO"), False)
     attachment.forward = forward
     attachment.up = (0.0, 0.0, 1.0)
+    attachment.sockets.clear()
+    for socket in item.get("sockets", []):   # its aim points: the game view looks along them
+        matrix = socket.get("matrix")
+        if matrix and len(matrix) == 16:
+            entry = attachment.sockets.add()
+            entry.name = socket.get("name", "")
+            entry.location = (matrix[3], matrix[7], matrix[11])
     if data.skinned:
         arm = attachment.armature
         if arm is None or arm.name not in bpy.data.armatures:
@@ -459,6 +466,19 @@ def import_attachment(scene, item, category, export_dir, cache, settings, report
             common.link_only(copy, common.category_collection(scene, category))
     report["attachments_new" if created else "attachments_updated"].append(attachment.name)
     return attachment
+
+
+def _face_with_kind(st, category, uids):
+    """The attachments of this export whose shape does not say which way they point (a short, wide iron sight) face the
+    way the rest of their kind does: one kind shares one origin point, and one of them turned sideways fits nowhere."""
+    kind = [a for a in st.attachments if a.category == category and a.mesh is not None]
+    clear = {a.uid for a in kind if layout.points_clearly(_positions(a.mesh))}
+    forward = layout.shared_forward([a.forward for a in kind if a.uid in clear])
+    if forward is None:
+        return
+    for attachment in kind:
+        if attachment.uid in uids and attachment.uid not in clear:
+            attachment.forward = forward
 
 
 def _make_copy(scene, attachment, weapon):
@@ -514,7 +534,8 @@ def _at_auto_place(obj):
 
 
 def place_attachments(scene, weapon, reset=False, only_category=None):
-    """Places the weapon's attachment copies by kind. Copies moved by hand stay where they are (unless reset)."""
+    """Places the weapon's attachment copies, each kind with its origins on one point. Copies moved by hand stay where
+    they are (unless reset)."""
     st = state.get(scene)
     if weapon.root is None or weapon.mesh is None:
         return 0
@@ -529,7 +550,7 @@ def place_attachments(scene, weapon, reset=False, only_category=None):
     shape = layout.WeaponShape(_positions(weapon.mesh.data), sockets, Vector(weapon.forward), Vector(weapon.up))
     order = {uid: i for i, uid in enumerate(a.uid for a in st.attachments)}
     moved = 0
-    occupied = [layout.weapon_box(shape)]   # every kind is laid out (in a fixed order) so no two kinds overlap
+    occupied = [layout.weapon_box(shape)]   # every kind's stack is placed (in a fixed order) so no two kinds overlap
     for category in common.CATEGORY_IDS:
         mine = sorted((c for c in copies if c.get(common.P_CATEGORY) == category),
                       key=lambda c: order.get(c.get(common.P_ATTACH), 0))
@@ -747,6 +768,8 @@ def run(request):
             if weapon.uid in uids_weapons:
                 place_attachments(scene, weapon)
     else:
+        if settings.get("attachment_forward", "AUTO") not in layout.UNREAL_TO_BLENDER_AXIS:   # not told by the user
+            _face_with_kind(st, category, uids_attachments)
         ensure_copies(scene, attachments=[a for a in st.attachments if a.uid in uids_attachments])
         for weapon in st.weapons:
             place_attachments(scene, weapon)

@@ -16,7 +16,8 @@ namespace TriaxisArmoryMenus
 
 	/**
 	 * Adds the TriaxisArmory section to an asset context menu: on a selection with static or skeletal meshes, a
-	 * "TriaxisArmory" submenu with Export Weapons to Blender, the seven attachment kinds and Settings.
+	 * "TriaxisArmory" submenu with Export Weapons to Blender, the seven attachment kinds and Settings. On an actor's
+	 * Blueprint the submenu brings the weapons sent from Blender into it (TriaxisArmoryTransfer).
 	 */
 	void AddSection(UToolMenu* Menu);
 }

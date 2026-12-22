@@ -28,7 +28,7 @@ enum class ETriaxisArmoryDelivery : uint8
 };
 
 /**
- * TriaxisArmory's Unreal side (Docs/Architecture/TriaxisArmory_Plugin.md section 2). One bridge folder per Windows user,
+ * TriaxisArmory's Unreal side. One bridge folder per Windows user,
  * shared by every project and every Blender with the add-on:
  *
  *   %LOCALAPPDATA%/TriaxisArmory/Bridge  ($TRIAXIS_ARMORY_BRIDGE overrides)
@@ -37,6 +37,10 @@ enum class ETriaxisArmoryDelivery : uint8
  *     Exports/<id>/         the export (manifest.json, item_<n>.ckmesh)
  *     TextureCache/         textures as PNG, one per texture version, reused by later exports
  *     Results/<id>.json     what Blender did; shown here as a notification
+ *   and the way back, Blender's Send to Unreal:
+ *     Unreals/<pid>.json    each Unreal editor somebody has open, with the plugin: its project, every 2 s
+ *     Sends/<id>/           what Blender sends (TriaxisArmorySend.h)
+ *     ToUnreal/<id>.json    the request: which editor (target_pid) builds which send; its answer goes to Results
  */
 class FTriaxisArmoryBridge
 {
@@ -83,9 +87,26 @@ public:
 	FString GetRequestsDir() const { return FPaths::Combine(GetBridgeDir(), TEXT("Requests")); }
 	FString GetResultsDir() const { return FPaths::Combine(GetBridgeDir(), TEXT("Results")); }
 	FString GetBlendersDir() const { return FPaths::Combine(GetBridgeDir(), TEXT("Blenders")); }
+	FString GetUnrealsDir() const { return FPaths::Combine(GetBridgeDir(), TEXT("Unreals")); }
+	FString GetToUnrealDir() const { return FPaths::Combine(GetBridgeDir(), TEXT("ToUnreal")); }
 	FString GetTextureCacheDir() const { return FPaths::Combine(GetBridgeDir(), TEXT("TextureCache")); }
 
 	void Notify(const FString& Text, bool bSuccess, float Seconds = 6.0f) const;
+	/** A finished send: its Blueprint can go into a character from here. */
+	void NotifyBuilt(class UBlueprint* Blueprint, const FString& Text) const;
+
+	/**
+	 * Whether a command line belongs to an editor somebody looks at. Editors that scripts, tests and build machines run
+	 * (-unattended, -RenderOffScreen, -nullrhi, -buildmachine) are not: the user would never see what is built there.
+	 */
+	static bool IsWatched(const TCHAR* CommandLine);
+	/** This editor shows up in Blender and takes its sends: a watched one, or any with a bridge folder of its own. */
+	bool TakesPart() const;
+	/** Tells Blender that this editor is open (Unreals/<pid>.json). */
+	void WriteBeat() const;
+	FString BeatPath() const;
+	/** Builds the sends Blender addressed to this editor and answers them. Returns how many. */
+	int32 TakeSends();
 
 	/** "Weapons.blend" style display of a path. */
 	static FString ShortName(const FString& Path) { return FPaths::GetCleanFilename(Path); }
@@ -127,6 +148,8 @@ private:
 	void CleanOld() const;
 
 	FTSTicker::FDelegateHandle TickHandle;
+	double LastBeat = 0.0;
+	bool bBuildingSend = false;
 	FString BridgeDirOverride;
 	TArray<FPending> Pending;
 };

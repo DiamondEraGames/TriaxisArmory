@@ -1,6 +1,6 @@
 {
   "name": "com.diamonderagames.triaxisarmory",
-  "version": "1.1.2",
+  "version": "1.3.2",
   "displayName": "TriaxisArmory",
   "description": "Send weapons and attachments from Unity to Blender, ready to animate: each weapon at the origin with its own action, attachments sorted by kind around every weapon, Unhide All, and Assign Rig for Auto-Rig Pro, Rigify and Mixamo characters. Project window > right-click > TriaxisArmory. Needs Blender 4.4 or newer.",
   "unity": "2022.3",

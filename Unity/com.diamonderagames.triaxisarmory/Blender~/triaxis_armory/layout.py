@@ -3,8 +3,10 @@
 Everything here works in an item's own space (Blender axes, metres). A frame is (forward F, up U, right R = F x U).
 Unreal's usual weapon frames: a gun with its barrel along Unreal +X is +X here, along Unreal +Y is -Y here (the Y flip).
 
-Zones, each row of items spread along the weapon and stacked away from it when a row is full:
-  scopes         above the weapon, centred over its sights (or its middle)
+Every kind has one point per weapon, and every attachment of the kind has its own origin exactly on it, facing the way
+the weapon faces: they sit inside each other, so the whole kind moves onto the weapon in one go and any of them fits
+where another one was. The points are clear of the weapon and of the other kinds:
+  scopes         above the weapon, over its sights (or its middle)
   lasers_lights  to its right, along the front half
   underbarrels   under the front half
   stocks         behind it, at the stock's height
@@ -25,7 +27,8 @@ UP = Vector((0.0, 0.0, 1.0))
 
 GAP_MIN = 0.03         # metres between a weapon and its attachments, at least
 GAP_PER_LENGTH = 0.05  # plus this much of the weapon's length
-SPACING = 0.02         # between attachments of one row
+SPACING = 0.02         # between the stacks of two kinds that would touch
+CLEAR_SIDE = 1.3       # a side this much longer than the other says which way an attachment points
 
 
 def _socket_points(sockets, *needles):
@@ -79,6 +82,23 @@ def detect_forward(positions, sockets, setting, is_weapon):
     vec = Vector((0.0, 0.0, 0.0))
     vec[axis] = sign
     return vec, "thin end"
+
+
+def points_clearly(positions):
+    """An attachment whose longer horizontal side says which way it points (a short, wide sight's does not)."""
+    if positions is None or len(positions) == 0:
+        return False
+    x, y = (float(v) for v in np.ptp(np.asarray(positions, np.float64), axis=0)[:2])
+    return max(x, y) >= CLEAR_SIDE * max(min(x, y), 1e-6)
+
+
+def shared_forward(forwards):
+    """The direction most of these face, or None: what a kind's attachments that do not say themselves go by."""
+    votes = {}
+    for forward in forwards:
+        key = tuple(round(float(v), 3) for v in forward)
+        votes[key] = votes.get(key, 0) + 1
+    return Vector(max(votes, key=votes.get)) if votes else None
 
 
 def frame(forward, up=UP):
@@ -137,7 +157,7 @@ class WeaponShape:
 
 
 class Item:
-    """An attachment to place: its oriented extents (after turning onto the weapon's frame)."""
+    """An attachment to place: its extents round its own origin, after turning onto the weapon's frame."""
 
     def __init__(self, key, corners_local, rotation, shape):
         self.key = key
@@ -147,7 +167,6 @@ class Item:
         r = [p.dot(shape.R) for p in pts]
         self.lo = (min(f), min(u), min(r))
         self.hi = (max(f), max(u), max(r))
-        self.size = tuple(max(h - l, 0.005) for l, h in zip(self.lo, self.hi))
         self.rotation = rotation
 
 
@@ -156,29 +175,24 @@ _F, _U, _R = 0, 1, 2
 
 
 def _zone(category, shape):
-    """(spread axis, spread mode, spread start/centre, spread limit, stack axis, stack base, stack dir, centre first row,
-    third axis, third centre)."""
-    lo, hi, g = shape.lo, shape.hi, shape.gap
-    mid_f = float((lo[0] + hi[0]) * 0.5)
-    length = max(shape.length, 0.05)
-    mid_u = float((lo[1] + hi[1]) * 0.5)
+    """(the kind's point (f, u, r) at the least distance from the weapon, the axis that leads away from the weapon, its
+    direction)."""
+    lo, hi, g = [float(v) for v in shape.lo], [float(v) for v in shape.hi], shape.gap
+    mid_f, mid_u = (lo[0] + hi[0]) * 0.5, (lo[1] + hi[1]) * 0.5
+    front_f, back_f = (mid_f + hi[0]) * 0.5, (lo[0] + mid_f) * 0.5   # the middles of the front and the back half
     if category == "scopes":
-        return (_F, "centre", shape.sight_f, max(length, 0.25), _U, float(hi[1]) + g, +1, False, _R, shape.bore_r)
+        return [shape.sight_f, hi[1] + g, shape.bore_r], _U, +1
     if category == "muzzles":
-        return (_F, "forward", shape.muzzle_f + g, max(0.6 * length, 0.3), _U, shape.bore_u, +1, True, _R, shape.bore_r)
-    if category == "underbarrels":   # centred under the front half
-        return (_F, "centre", float((mid_f + hi[0]) * 0.5), max(0.5 * length, 0.12), _U, float(lo[1]) - g, -1, False,
-                _R, shape.bore_r)
-    if category == "grips":          # centred under the back half
-        return (_F, "centre", float((lo[0] + mid_f) * 0.5), max(0.5 * length, 0.12), _U, float(lo[1]) - g, -1, False,
-                _R, shape.bore_r)
+        return [shape.muzzle_f + g, shape.bore_u, shape.bore_r], _F, +1
+    if category == "underbarrels":
+        return [front_f, lo[1] - g, shape.bore_r], _U, -1
+    if category == "grips":
+        return [back_f, lo[1] - g, shape.bore_r], _U, -1
     if category == "stocks":
-        return (_F, "backward", float(lo[0]) - g, max(0.5 * length, 0.3), _U, shape.stock_u, +1, True, _R, shape.bore_r)
+        return [lo[0] - g, shape.stock_u, shape.bore_r], _F, -1
     if category == "lasers_lights":
-        return (_F, "centre", float((mid_f + hi[0]) * 0.5), max(0.6 * length, 0.2), _R, float(hi[2]) + g, +1, False,
-                _U, mid_u)
-    # other
-    return (_F, "centre", mid_f, max(length, 0.25), _R, float(lo[2]) - g, -1, False, _U, mid_u)
+        return [front_f, mid_u, hi[2] + g], _R, +1
+    return [mid_f, mid_u, lo[2] - g], _R, -1   # other
 
 
 def _overlap(lo, hi, lo2, hi2):
@@ -186,72 +200,32 @@ def _overlap(lo, hi, lo2, hi2):
 
 
 def place(category, items, shape, occupied=None):
-    """{item key: 4x4 matrix in the weapon's space} for the items of one category, in order.
+    """{item key: 4x4 matrix in the weapon's space} for the items of one category: every item's origin on one point.
 
-    occupied: boxes ((f, u, r) low, high) already taken around the weapon, the weapon's own box included when given; a
-    row that would overlap one moves on along its stack direction, and the row's boxes are added to it. Pass one list
-    for every kind of a weapon so no two kinds overlap (short weapons with many attachments)."""
+    The point moves away from the weapon until the nearest part of any item is the gap away from it (an item may reach
+    back past its own origin). occupied: boxes ((f, u, r) low, high) already taken around the weapon, the weapon's own
+    box included when given; items that would overlap one move on together, and the box round them is added to it. Pass
+    one list for every kind of a weapon so no two kinds overlap (short weapons with many attachments)."""
     if not items:
         return {}
-    spread, mode, start, limit, stack, base, stack_dir, centre_first, third, third_centre = _zone(category, shape)
-    rows, row, used = [], [], 0.0
-    for item in items:
-        need = item.size[spread] + (SPACING if row else 0.0)
-        if row and used + need > limit:
-            rows.append(row)
-            row, used, need = [], 0.0, item.size[spread]
-        row.append(item)
-        used += need
-    if row:
-        rows.append(row)
-
+    point, away, direction = _zone(category, shape)
+    lo = [min(item.lo[a] for item in items) for a in range(3)]   # round the shared origin
+    hi = [max(item.hi[a] for item in items) for a in range(3)]
+    point[away] += max(0.0, -lo[away]) if direction > 0 else -max(0.0, hi[away])
     taken = occupied if occupied is not None else []
-    result = {}
-    stack_pos = base
-    for index, row in enumerate(rows):
-        total = sum(i.size[spread] for i in row) + SPACING * (len(row) - 1)
-        centred = index == 0 and centre_first   # the first row sits on the line (bore, stock), later rows stack away
-        pos = start - total * 0.5 if mode == "centre" else start
-        boxes = []
-        for item in row:
-            lo = [0.0, 0.0, 0.0]
-            if mode == "backward":
-                lo[spread] = pos - item.size[spread]
-                pos = lo[spread] - SPACING
-            else:
-                lo[spread] = pos
-                pos += item.size[spread] + SPACING
-            if centred:
-                lo[stack] = base - item.size[stack] * 0.5
-            else:
-                lo[stack] = stack_pos if stack_dir > 0 else stack_pos - item.size[stack]
-            lo[third] = third_centre - item.size[third] * 0.5
-            boxes.append((item, lo))
-        # Clear of what is already there: the whole row moves on along its stack direction.
-        for _attempt in range(256):
-            push = 0.0
-            for item, lo in boxes:
-                hi = [lo[a] + item.size[a] for a in range(3)]
-                for lo2, hi2 in taken:
-                    if _overlap(lo, hi, lo2, hi2):
-                        need = (hi2[stack] + SPACING - lo[stack]) if stack_dir > 0 else (hi[stack] - lo2[stack] + SPACING)
-                        push = max(push, need)
-            if push <= 0.0:
-                break
-            for _item, lo in boxes:
-                lo[stack] += stack_dir * push
-        for item, lo in boxes:
-            hi = [lo[a] + item.size[a] for a in range(3)]
-            taken.append((tuple(lo), tuple(hi)))
-            # Move the item so its oriented box's low corner lands on lo.
-            t = [lo[a] - item.lo[a] for a in range(3)]
-            translation = shape.to_local(t[0], t[1], t[2])
-            result[item.key] = Matrix.Translation(translation) @ item.rotation
-        if stack_dir > 0:
-            stack_pos = max(lo[stack] + item.size[stack] for item, lo in boxes) + SPACING
-        else:
-            stack_pos = min(lo[stack] for _item, lo in boxes) - SPACING
-    return result
+    for _attempt in range(256):
+        push = 0.0
+        low, high = [point[a] + lo[a] for a in range(3)], [point[a] + hi[a] for a in range(3)]
+        for lo2, hi2 in taken:
+            if _overlap(low, high, lo2, hi2):
+                push = max(push, (hi2[away] + SPACING - low[away]) if direction > 0
+                           else (high[away] - lo2[away] + SPACING))
+        if push <= 0.0:
+            break
+        point[away] += direction * push
+    taken.append((tuple(point[a] + lo[a] for a in range(3)), tuple(point[a] + hi[a] for a in range(3))))
+    move = Matrix.Translation(shape.to_local(*point))
+    return {item.key: move @ item.rotation for item in items}
 
 
 def weapon_box(shape):

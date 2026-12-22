@@ -7,10 +7,10 @@ import textwrap
 import math
 
 import bpy  # type: ignore
-from bpy.props import BoolProperty, EnumProperty, StringProperty  # type: ignore
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, StringProperty  # type: ignore
 from mathutils import Vector  # type: ignore
 
-from . import armory, bridge, common, importer, rig, state
+from . import armory, bridge, character, common, importer, rig, sender, sights, state, view
 
 _DRAW_CACHE = {"key": None, "groups": {}}
 
@@ -158,8 +158,8 @@ class TRIAXIS_OT_category_visibility(_ArmoryOperator, bpy.types.Operator):
 
 
 class TRIAXIS_OT_reset_attachments(_ArmoryOperator, bpy.types.Operator):
-    """Put the shown weapon's attachments back in their automatic places around it (this undoes moves you made to
-them; Ctrl+Z brings the moves back)"""
+    """Put the shown weapon's attachments back in their automatic places: every kind on its own shared origin point
+beside the weapon (this undoes moves you made to them; Ctrl+Z brings the moves back)"""
     bl_idname = "triaxis_armory.reset_attachments"
     bl_label = "Reset Attachment Places"
 
@@ -316,6 +316,179 @@ key it in the current action"""
             else:
                 bone.bone.select = bone.name == common.CONTROL_BONE
         control.data.bones.active = control.data.bones.get(common.CONTROL_BONE)
+        return {"FINISHED"}
+
+
+class TRIAXIS_OT_game_view(_ArmoryOperator, bpy.types.Operator):
+    """Look at the weapon as the player does: a camera at the character's eyes, moving with the character. Click again
+to go back to the camera you had"""
+    bl_idname = "triaxis_armory.game_view"
+    bl_label = "Game View"
+
+    enable: BoolProperty(default=True, options={"SKIP_SAVE"})
+
+    def execute(self, context):
+        if self.enable:
+            view.enable(context.scene, context)
+        else:
+            view.disable(context.scene)
+        return {"FINISHED"}
+
+
+class TRIAXIS_OT_aim(_ArmoryOperator, bpy.types.Operator):
+    """Show the weapon at the hip, or aimed in with the eye on its sights"""
+    bl_idname = "triaxis_armory.aim"
+    bl_label = "Aim"
+
+    value: FloatProperty(default=1.0, min=0.0, max=1.0, options={"SKIP_SAVE"})
+
+    @classmethod
+    def description(cls, _context, properties):
+        if properties.value <= 0.0:
+            return "The weapon at the hip, seen from the character's eyes"
+        return ("Aimed in: the eye goes onto the line of the sights. A scope that is on the weapon is looked through; "
+                "with none, the weapon's own sights")
+
+    def execute(self, context):
+        scene = context.scene
+        view._set(scene.triaxis_armory, "aim", self.value)
+        if view.is_on(scene):
+            view.apply(scene)
+            view.look_through(context, scene)
+        else:
+            view.enable(scene, context)
+        missing = view.info(scene).get("missing")
+        if missing:
+            self.report({"WARNING"}, missing)
+        return {"FINISHED"}
+
+
+class TRIAXIS_OT_reaim(_ArmoryOperator, bpy.types.Operator):
+    """Take the aimed view again from the pose of this frame. It is held after that, so recoil and sway show as
+movement of the weapon"""
+    bl_idname = "triaxis_armory.reaim"
+    bl_label = "Re-aim From This Frame"
+
+    @classmethod
+    def poll(cls, context):
+        return super().poll(context) and view.is_on(context.scene)
+
+    def execute(self, context):
+        view.apply(context.scene, reaim=True)
+        found = view.info(context.scene)
+        self.report({"INFO"}, "Aimed along {} ({}).".format(found.get("label") or "the sights", found.get("how") or "-"))
+        return {"FINISHED"}
+
+
+class TRIAXIS_OT_select_camera(_ArmoryOperator, bpy.types.Operator):
+    """Select the game camera to move it by hand: its values open below the button. Press I over them (or in the view)
+to key it: the keys go into the weapon's action (a kick, a head turn). Click again to go back to the rig"""
+    bl_idname = "triaxis_armory.select_camera"
+    bl_label = "Select Camera"
+
+    @classmethod
+    def poll(cls, context):
+        return super().poll(context) and view.is_on(context.scene)
+
+    def execute(self, context):
+        if view.select_camera(context.scene, context):
+            self.report({"INFO"}, "The camera is selected: drag its values in the panel, or press G or R in a 3D View. "
+                                  "I keys it.")
+        return {"FINISHED"}
+
+
+class TRIAXIS_OT_keep_camera(_ArmoryOperator, bpy.types.Operator):
+    """You moved the camera by hand: make its place the view (the hip view, or the aimed view when aimed in)"""
+    bl_idname = "triaxis_armory.keep_camera"
+    bl_label = "Use the Camera's Place"
+
+    @classmethod
+    def poll(cls, context):
+        return super().poll(context) and view.is_on(context.scene)
+
+    def execute(self, context):
+        ok, message = view.keep_camera(context.scene)
+        self.report({"INFO"} if ok else {"WARNING"}, message)
+        return {"FINISHED"} if ok else {"CANCELLED"}
+
+
+class TRIAXIS_OT_reset_view(_ArmoryOperator, bpy.types.Operator):
+    """Back to the automatic place: the hip view, or the aimed view for the sight in use"""
+    bl_idname = "triaxis_armory.reset_view"
+    bl_label = "Reset This View"
+
+    aimed: BoolProperty(default=False, options={"SKIP_SAVE"})
+
+    @classmethod
+    def description(cls, _context, properties):
+        if properties.aimed:
+            return "Back to the automatic aimed view for this weapon and this sight"
+        return "Back to the automatic hip view: the character's eyes, with this weapon's sliders at 0"
+
+    def execute(self, context):
+        (view.reset_aim if self.aimed else view.reset_hip)(context.scene)
+        return {"FINISHED"}
+
+
+class TRIAXIS_OT_send_target(bpy.types.Operator):
+    """Send to this open Unreal project"""
+    bl_idname = "triaxis_armory.send_target"
+    bl_label = "Choose the Unreal Project"
+    bl_options = {"INTERNAL"}
+
+    project_file: StringProperty()
+
+    def execute(self, context):
+        context.scene.triaxis_armory.send_target = self.project_file
+        return {"FINISHED"}
+
+
+class TRIAXIS_MT_unreals(bpy.types.Menu):
+    bl_idname = "TRIAXIS_MT_unreals"
+    bl_label = "Unreal Project"
+
+    def draw(self, _context):
+        for entry in sender.unreals():
+            self.layout.operator(TRIAXIS_OT_send_target.bl_idname, text="{}  {}".format(
+                sender.label_of(entry), sender.folder_of(entry))).project_file = entry.get("project_file", "")
+
+
+class TRIAXIS_OT_send(_ArmoryOperator, bpy.types.Operator):
+    """Build a Blueprint in Unreal from what you see here: the camera, the character with its animations, the weapon in
+its hand and the attachments on it, each in its place under its parent, with aiming in. Sending again updates it"""
+    bl_idname = "triaxis_armory.send"
+    bl_label = "Send to Unreal"
+    bl_options = {"REGISTER"}
+
+    @classmethod
+    def poll(cls, context):
+        if not super().poll(context):
+            cls.poll_message_set("Export weapons from Unreal into this file first")
+            return False
+        if not sender.unreals():
+            cls.poll_message_set("Open your Unreal project first (it needs TriaxisArmory {} or newer)".format(sender.UNREAL_NEEDS))
+            return False
+        return True
+
+    def execute(self, context):
+        scene = context.scene
+        entry = sender.pick(scene.triaxis_armory)
+        if entry is None:
+            self.report({"ERROR"}, "No open Unreal project with TriaxisArmory was found.")
+            return {"CANCELLED"}
+        wm = context.window_manager
+        wm.progress_begin(0, 100)
+        try:
+            _id, messages = sender.send(scene, entry, lambda at, of: wm.progress_update(int(100 * at / max(1, of))))
+        except (sender.SendError, character.CharacterError) as error:
+            self.report({"ERROR"}, str(error))
+            return {"CANCELLED"}
+        finally:
+            wm.progress_end()
+        for message in messages:
+            self.report({"WARNING"}, message)
+        self.report({"INFO"}, "Sent to {} in {}. Unreal is building the Blueprint.".format(
+            sender.label_of(entry), sender.folder_of(entry)))
         return {"FINISHED"}
 
 
@@ -521,6 +694,127 @@ class TRIAXIS_PT_rig(bpy.types.Panel):
                              "assign the generated rig.", width, icon="ERROR")
 
 
+class TRIAXIS_PT_view(bpy.types.Panel):
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "TriaxisArmory"
+    bl_label = "Game View"
+    bl_parent_id = "TRIAXIS_PT_main"
+
+    @classmethod
+    def poll(cls, context):
+        return len(context.scene.triaxis_armory.weapons) > 0
+
+    def draw(self, context):
+        layout = self.layout
+        scene = context.scene
+        st = scene.triaxis_armory
+        width = _width(context)
+        on = view.is_on(scene)
+        row = layout.row()
+        row.scale_y = 1.4
+        row.operator(TRIAXIS_OT_game_view.bl_idname, text="Game View: On" if on else "Game View: Off",
+                     icon="VIEW_CAMERA", depress=on).enable = not on
+        row = layout.row(align=True)
+        row.operator(TRIAXIS_OT_aim.bl_idname, text="Hip", depress=on and st.aim <= 0.0).value = 0.0
+        row.operator(TRIAXIS_OT_aim.bl_idname, text="Aimed In", depress=on and st.aim >= 1.0).value = 1.0
+        if not on:
+            return
+        layout.prop(st, "aim", slider=True)
+        weapon, aim = view.current_aim(scene)
+        if weapon is None:
+            return
+        box = layout.box()
+        row = box.row()
+        row.label(text="Hip: {}".format(weapon.name), icon="VIEW_CAMERA")
+        row.operator(TRIAXIS_OT_reset_view.bl_idname, text="", icon="LOOP_BACK").aimed = False
+        column = box.column(align=True)
+        column.prop(weapon, "hip_distance", text="Distance (cm)")
+        column.prop(weapon, "hip_height", text="Height (cm)")
+        column.prop(weapon, "hip_side", text="Side (cm)")
+        column.prop(st, "fov")
+        box = layout.box()
+        row = box.row()
+        row.label(text="Aimed In: {}".format(aim.name if aim is not None else sights.IRONS_LABEL), icon="PIVOT_CURSOR")
+        if aim is not None:
+            row.operator(TRIAXIS_OT_reset_view.bl_idname, text="", icon="LOOP_BACK").aimed = True
+            column = box.column(align=True)
+            column.prop(aim, "distance", text="Distance (cm)")
+            column.prop(aim, "height", text="Height (cm)")
+            column.prop(aim, "side", text="Side (cm)")
+            column.prop(aim, "fov")
+            box.operator(TRIAXIS_OT_reaim.bl_idname, icon="FILE_REFRESH")
+        column = layout.column(align=True)
+        column.prop(st, "show_dot")
+        row = column.row(align=True)
+        row.enabled = st.scope_picture or bool(view.info(scene).get("tube"))   # only a tube scope has one
+        row.prop(st, "scope_picture")
+        if not view.is_seen(context, scene):
+            _wrapped(layout, "No 3D View looks through the camera: click Hip or Aimed In.", width, icon="INFO")
+        selected = view.camera_selected(scene, context)
+        column = layout.column(align=True)
+        row = column.row(align=True)
+        row.operator(TRIAXIS_OT_select_camera.bl_idname, icon="VIEW_CAMERA" if selected else "RESTRICT_SELECT_OFF",
+                     depress=selected)
+        if view.camera_moved(scene) and not view.camera_keyed(scene):
+            row.operator(TRIAXIS_OT_keep_camera.bl_idname, icon="CHECKMARK")
+        if selected:
+            for index, name in enumerate(("Right", "Up", "Back")):
+                column.prop(st.camera, "location", index=index, text=name)
+            if st.camera.rotation_mode not in {"QUATERNION", "AXIS_ANGLE"}:
+                for index, name in enumerate(("Tilt", "Turn", "Roll")):
+                    column.prop(st.camera, "rotation_euler", index=index, text=name)
+            _wrapped(layout, "Drag a value to move the camera. I over it adds a key to the weapon's action.", width,
+                     icon="INFO")
+        missing = view.info(scene).get("missing")
+        if missing:
+            _wrapped(layout, missing, width, icon="ERROR")
+
+
+class TRIAXIS_PT_send(bpy.types.Panel):
+    bl_space_type = "VIEW_3D"
+    bl_region_type = "UI"
+    bl_category = "TriaxisArmory"
+    bl_label = "Send to Unreal"
+    bl_parent_id = "TRIAXIS_PT_main"
+
+    @classmethod
+    def poll(cls, context):
+        return len(context.scene.triaxis_armory.weapons) > 0
+
+    def draw(self, context):
+        layout = self.layout
+        scene = context.scene
+        st = scene.triaxis_armory
+        width = _width(context)
+        found = sender.unreals()
+        if not found:
+            _wrapped(layout, "Open your Unreal project: it shows up here. It needs TriaxisArmory {} or newer.".format(
+                sender.UNREAL_NEEDS), width, icon="INFO")
+        else:
+            entry = sender.pick(st)
+            row = layout.row()
+            if len(found) > 1:
+                row.menu(TRIAXIS_MT_unreals.bl_idname, text=sender.label_of(entry), icon="LINKED")
+            else:
+                row.label(text=sender.label_of(entry), icon="LINKED")
+            _wrapped(layout, sender.folder_of(entry), width)
+        column = layout.column()
+        column.use_property_split = True
+        column.use_property_decorate = False
+        column.prop(st, "send_name", placeholder=sender.default_name(scene))
+        column.prop(st, "send_folder")
+        column.prop(st, "send_view")
+        column.row().prop(st, "send_weapons", expand=True)
+        column.row().prop(st, "send_actions", expand=True)
+        row = layout.row()
+        row.scale_y = 1.4
+        row.operator(TRIAXIS_OT_send.bl_idname, icon="EXPORT")
+        text, ok, waiting = sender.status()
+        if text:
+            _wrapped(layout, text, width, icon="SORTTIME" if waiting else ("CHECKMARK" if ok else "ERROR"))
+
+
 class TRIAXIS_PT_help(bpy.types.Panel):
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
@@ -539,13 +833,24 @@ class TRIAXIS_PT_help(bpy.types.Panel):
             "3. Unreal or Unity: select attachments > TriaxisArmory > Export Scopes / Lasers & Lights / Underbarrels / "
             "Stocks / Grips / Muzzles / Other to Blender > pick the same .blend. Every weapon gets each attachment "
             "next to it: scopes above, muzzles in front, underbarrels under the front, grips under the back, stocks "
-            "behind, lasers and lights to the right, other to the left.",
-            "4. Move attachments onto their weapon by hand. The eye buttons switch each one on or off.",
+            "behind, lasers and lights to the right, other to the left. All of one kind share one origin point, inside "
+            "each other.",
+            "4. Move attachments onto their weapon by hand: select a whole kind to move it in one go. The eye buttons "
+            "switch each one on or off.",
             "5. Unhide All shows everything at once for moving many things together.",
             "6. Import your character (Auto-Rig Pro, Rigify, Unreal Mannequin, Mixamo or any rig with hand "
             "bones), click its armature, Assign Rig: the weapon goes in the right hand. Weapon Follows switches hands "
             "without a jump on the current frame.",
             "7. Exporting the same assets again updates them here and keeps your work.",
+            "8. Game View shows the weapon as the player sees it, with a red dot in the middle. Hip and Aimed In move the "
+            "camera (Aim: anything in between); a scope that is on the weapon is looked through. The sliders set the view "
+            "of each weapon and sight. Select Camera opens the camera's own values, to move or key it.",
+            "9. All Actions (Action Editor, or Shift+A over it) shows every action of the file at once.",
+            "10. Send to Unreal (your Unreal project open): Unreal gets a Blueprint with the camera, the character and its "
+            "animations, the weapon in its hand and the attachments on it, each where you see it here, and aiming in. "
+            "Attachments that still wait beside the weapon stay out. Sending again updates the same Blueprint.",
+            "11. For your own character: in Unreal's Content Browser, right-click that Blueprint > TriaxisArmory > Add to "
+            "Character Blueprint, and pick your character. No code and no change to its graphs is needed.",
         )
         for step in steps:
             _wrapped(self.layout, step, width)
@@ -599,11 +904,12 @@ def reveal(window=None):
         break
 
 
-def after_import(result):
-    """In a Blender with a window: say what came in and frame the shown weapon."""
+def show_lines(lines, ok):
+    """A popup with these lines in a Blender with a window. Returns the window, or None without one."""
     context = bpy.context
-    wm = context.window_manager
-    lines = [result.get("summary", "")] + [m.splitlines()[0] for m in result.get("messages", []) if m]
+    wm = getattr(context, "window_manager", None)
+    if bpy.app.background or wm is None:
+        return None
 
     def draw(menu, _context):
         for line in lines:
@@ -611,20 +917,31 @@ def after_import(result):
 
     window = context.window or (wm.windows[0] if len(wm.windows) else None)
     if window is None:
-        return
+        return None
     with context.temp_override(window=window):
         try:
-            wm.popup_menu(draw, title="TriaxisArmory", icon="INFO" if result.get("ok") else "ERROR")
+            wm.popup_menu(draw, title="TriaxisArmory", icon="INFO" if ok else "ERROR")
         except RuntimeError:
             pass
-    reveal(window)
+    return window
+
+
+def after_import(result):
+    """In a Blender with a window: say what came in and frame the shown weapon."""
+    window = show_lines([result.get("summary", "")] + [m.splitlines()[0] for m in result.get("messages", []) if m],
+                        bool(result.get("ok")))
+    if window is not None:
+        reveal(window)
 
 
 CLASSES = (
     TRIAXIS_OT_unhide_all, TRIAXIS_OT_show_active_only, TRIAXIS_OT_select, TRIAXIS_OT_category_visibility,
     TRIAXIS_OT_reset_attachments, TRIAXIS_OT_frame_weapon, TRIAXIS_OT_assign_rig, TRIAXIS_OT_remove_rig,
-    TRIAXIS_OT_put_in_hand, TRIAXIS_OT_select_control, TRIAXIS_OT_install,
-    TRIAXIS_UL_weapons, TRIAXIS_PT_main, TRIAXIS_PT_attachments, TRIAXIS_PT_rig, TRIAXIS_PT_help, TRIAXIS_PT_setup,
+    TRIAXIS_OT_put_in_hand, TRIAXIS_OT_select_control, TRIAXIS_OT_game_view, TRIAXIS_OT_aim, TRIAXIS_OT_reaim,
+    TRIAXIS_OT_select_camera, TRIAXIS_OT_keep_camera, TRIAXIS_OT_reset_view, TRIAXIS_OT_send_target, TRIAXIS_OT_send,
+    TRIAXIS_OT_install, TRIAXIS_MT_unreals,
+    TRIAXIS_UL_weapons, TRIAXIS_PT_main, TRIAXIS_PT_attachments, TRIAXIS_PT_rig, TRIAXIS_PT_view, TRIAXIS_PT_send,
+    TRIAXIS_PT_help, TRIAXIS_PT_setup,
 )
 
 

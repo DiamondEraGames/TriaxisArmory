@@ -6,7 +6,10 @@
       Requests/<id>.json    an import Unreal wants done: the export folder, the .blend, which Blender (pid) takes it.
                             Claimed by renaming it, so it is done once.
       Exports/<id>/         Unreal's export: manifest.json, meshes (.ckmesh), textures.
-      Results/<id>.json     what Blender did (Unreal shows it as a notification).
+      Results/<id>.json     what Blender did (Unreal shows it as a notification), or what Unreal did (Blender shows it).
+      Unreals/<pid>.json    each open Unreal project with TriaxisArmory (every 2 s): where Send to Unreal can send.
+      ToUnreal/<id>.json    what Blender wants built in Unreal: the send folder and which Unreal (pid) takes it.
+      Sends/<id>/           the send itself: scene.json, the character, its textures and animations (sender.py).
 
 Every file is written under a temporary name and renamed, so neither side reads half a file.
 """
@@ -223,6 +226,8 @@ def start():
         bpy.app.timers.register(_tick, first_interval=0.5, persistent=True)
     _STATE["running"] = True   # only once the timer that takes requests is on
     beat(force=True)
+    from . import sender
+    sender.clean_old()
     import atexit
     atexit.register(_drop_beat)
 

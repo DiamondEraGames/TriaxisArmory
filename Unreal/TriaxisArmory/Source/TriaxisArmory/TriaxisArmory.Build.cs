@@ -29,16 +29,25 @@ public class TriaxisArmory : ModuleRules
 			{
 				"AnimationCore",        // skin weights (FBoneWeight)
 				"AssetRegistry",
+				"BlueprintGraph",       // the Weapon Aim component's nodes
 				"ContentBrowser",       // the asset context menu's context (selected assets)
+				"EngineSettings",       // the project's default character
 				"DesktopPlatform",      // the file dialog off Windows
+				"GraphEditor",          // tests: pictures of the Weapon Aim component's graphs
 				"ImageCore",
 				"ImageWrapper",
 				"InputCore",
 				"Json",
+				"KismetCompiler",
+				"MainFrame",            // the editor window our window belongs to
+				"MaterialEditor",       // UMaterialEditingLibrary: the character's materials
 				"MeshDescription",
+				"PhysicsUtilities",     // the character's physics asset
 				"Projects",             // IPluginManager: the add-on in Resources/Blender
+				"PropertyEditor",       // the asset pickers of Add to Character Blueprint
 				"Settings",             // ISettingsModule: the Settings entry
 				"SkeletalMeshDescription",
+				"SkeletalMeshUtilitiesCommon",   // FStaticToSkeletalMeshConverter: the character's mesh
 				"Slate",
 				"SlateCore",
 				"StaticMeshDescription",

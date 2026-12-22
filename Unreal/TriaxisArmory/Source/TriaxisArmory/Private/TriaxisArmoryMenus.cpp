@@ -5,8 +5,12 @@
 #include "TriaxisArmoryBridge.h"
 #include "TriaxisArmoryExporter.h"
 #include "TriaxisArmoryStyle.h"
+#include "TriaxisArmoryTransfer.h"
 #include "ContentBrowserMenuContexts.h"
+#include "Engine/Blueprint.h"
+#include "GameFramework/Actor.h"
 #include "ISettingsModule.h"
+#include "Misc/PackageName.h"
 #include "Modules/ModuleManager.h"
 #include "Styling/AppStyle.h"
 #include "ToolMenus.h"
@@ -22,6 +26,46 @@ namespace TriaxisArmoryMenusLocals
 	bool AnyExportable(const TArray<FAssetData>& Assets)
 	{
 		return Assets.ContainsByPredicate([](const FAssetData& Asset) { return FTriaxisArmoryExporter::IsExportable(Asset); });
+	}
+
+	/** The one selected Actor Blueprint, else nothing. */
+	bool IsCharacter(const TArray<FAssetData>& Assets)
+	{
+		if (Assets.Num() != 1 || !Assets[0].IsInstanceOf<UBlueprint>())
+		{
+			return false;
+		}
+		FString Parent;
+		Assets[0].GetTagValue(FBlueprintTags::NativeParentClassPath, Parent);
+		const UClass* Class = FindObject<UClass>(nullptr, *FPackageName::ExportTextPathToObjectPath(Parent));
+		return Class && Class->IsChildOf<AActor>();
+	}
+
+	/** On a Blueprint: weapons from Blender into a character, or out of it. */
+	void FillCharacterMenu(UToolMenu* Menu, const FAssetData& Asset)
+	{
+		FToolMenuSection& Section = Menu->AddSection(TEXT("TriaxisArmoryCharacter"), LOCTEXT("CharacterSection", "Character"));
+		const FSlateIcon AddIcon(FAppStyle::GetAppStyleSetName(), "Icons.PlusCircle");
+		if (TriaxisArmoryTransfer::IsFromBlender(Asset))
+		{
+			Section.AddMenuEntry(TEXT("TriaxisArmory_ToCharacter"), LOCTEXT("ToCharacter", "Add to Character Blueprint..."),
+				LOCTEXT("ToCharacterTip", "Brings the weapons, arms and aiming of this Blueprint into your own character's Blueprint."), AddIcon,
+				FUIAction(FExecuteAction::CreateLambda([Asset]() { TriaxisArmoryTransfer::OpenWindow(Cast<UBlueprint>(Asset.GetAsset()), nullptr); })));
+			return;
+		}
+		Section.AddMenuEntry(TEXT("TriaxisArmory_FromBlender"), LOCTEXT("FromBlender", "Add Weapons from Blender..."),
+			LOCTEXT("FromBlenderTip", "Brings the weapons, arms and aiming that you sent from Blender into this Blueprint."), AddIcon,
+			FUIAction(FExecuteAction::CreateLambda([Asset]() { TriaxisArmoryTransfer::OpenWindow(nullptr, Cast<UBlueprint>(Asset.GetAsset())); })));
+		if (TriaxisArmoryTransfer::HasParts(Cast<UBlueprint>(Asset.GetAsset())))
+		{
+			Section.AddMenuEntry(TEXT("TriaxisArmory_RemoveParts"), LOCTEXT("RemoveParts", "Remove Weapons from Blender"),
+				LOCTEXT("RemovePartsTip", "Takes everything TriaxisArmory added out of this Blueprint, and shows the character's own arms again."), FSlateIcon(FAppStyle::GetAppStyleSetName(), "Icons.Delete"),
+				FUIAction(FExecuteAction::CreateLambda([Asset]()
+				{
+					const FTriaxisTransferResult Result = TriaxisArmoryTransfer::Remove(Cast<UBlueprint>(Asset.GetAsset()));
+					FTriaxisArmoryBridge::Get().Notify(Result.Summary, Result.bOk);
+				})));
+		}
 	}
 
 	void AddExportEntry(FToolMenuSection& Section, ETriaxisArmoryCategory Category, const TArray<FAssetData>& Assets)
@@ -73,11 +117,23 @@ void TriaxisArmoryMenus::AddSection(UToolMenu* Menu)
 	Section.AddDynamicEntry(TEXT("TriaxisArmoryDynamic"), FNewToolMenuSectionDelegate::CreateLambda([](FToolMenuSection& InSection)
 	{
 		const UContentBrowserAssetContextMenuContext* Context = InSection.FindContext<UContentBrowserAssetContextMenuContext>();
-		if (!Context || !AnyExportable(Context->SelectedAssets))
+		if (!Context)
 		{
 			return;
 		}
 		const TArray<FAssetData> Assets = Context->SelectedAssets;
+		if (IsCharacter(Assets))
+		{
+			InSection.AddSubMenu(SubMenuName, LOCTEXT("SubMenu", "TriaxisArmory"),
+				LOCTEXT("CharacterSubMenuTip", "Weapons from Blender in character Blueprints."),
+				FNewToolMenuDelegate::CreateLambda([Assets](UToolMenu* SubMenu) { FillCharacterMenu(SubMenu, Assets[0]); }),
+				false, FSlateIcon(FTriaxisArmoryStyle::GetStyleSetName(), FTriaxisArmoryStyle::IconName));
+			return;
+		}
+		if (!AnyExportable(Assets))
+		{
+			return;
+		}
 		InSection.AddSubMenu(SubMenuName, LOCTEXT("SubMenu", "TriaxisArmory"),
 			LOCTEXT("SubMenuTip", "Send the selected meshes to Blender for animation: as weapons, or as attachments that every weapon in the .blend gets."),
 			FNewToolMenuDelegate::CreateLambda([Assets](UToolMenu* SubMenu) { FillSubMenu(SubMenu, Assets); }),

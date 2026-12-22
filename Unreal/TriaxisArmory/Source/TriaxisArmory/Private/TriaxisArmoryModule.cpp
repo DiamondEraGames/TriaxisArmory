@@ -3,11 +3,12 @@
 #include "TriaxisArmoryBridge.h"
 #include "TriaxisArmoryMenus.h"
 #include "TriaxisArmoryStyle.h"
+#include "TriaxisArmoryTransfer.h"
 #include "Modules/ModuleManager.h"
 #include "ToolMenus.h"
 
 /**
- * TriaxisArmory (Docs/Architecture/TriaxisArmory_Plugin.md): Content Browser > right-click on meshes > TriaxisArmory.
+ * TriaxisArmory: Content Browser > right-click on meshes > TriaxisArmory.
  * The bridge's ticker turns Blender's answers into notifications. Nothing runs in commandlets.
  */
 class FTriaxisArmoryModule : public IModuleInterface
@@ -22,6 +23,7 @@ public:
 		bStarted = true;
 		FTriaxisArmoryStyle::Initialize();
 		FTriaxisArmoryBridge::Get().Startup();
+		UObject::GetMetaDataTagsForAssetRegistry().Add(TriaxisArmoryTransfer::FromBlenderTag);   // the pickers and menus know them unloaded
 		UToolMenus::RegisterStartupCallback(FSimpleMulticastDelegate::FDelegate::CreateRaw(this, &FTriaxisArmoryModule::RegisterMenus));
 	}
 

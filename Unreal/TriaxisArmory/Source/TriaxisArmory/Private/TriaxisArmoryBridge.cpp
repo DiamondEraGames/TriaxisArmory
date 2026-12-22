@@ -2,9 +2,13 @@
 
 #include "TriaxisArmoryBridge.h"
 
+#include "TriaxisArmoryBlueprint.h"
 #include "TriaxisArmoryFileDialog.h"
 #include "TriaxisArmorySettings.h"
+#include "TriaxisArmoryTransfer.h"
 #include "Dom/JsonObject.h"
+#include "Editor.h"
+#include "Engine/Blueprint.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Framework/Notifications/NotificationManager.h"
 #include "HAL/FileManager.h"
@@ -12,6 +16,7 @@
 #include "Interfaces/IPluginManager.h"
 #include "Misc/App.h"
 #include "Misc/DateTime.h"
+#include "Misc/EngineVersion.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Guid.h"
 #include "Misc/MessageDialog.h"
@@ -74,6 +79,12 @@ namespace TriaxisArmoryBridgeLocals
 	{
 		return Pid > 0 && FPlatformProcess::IsApplicationRunning(uint32(Pid))
 			&& FPlatformProcess::GetApplicationName(uint32(Pid)).Contains(TEXT("blender"));
+	}
+
+	bool IsUnrealProcess(int32 Pid)
+	{
+		return Pid > 0 && FPlatformProcess::IsApplicationRunning(uint32(Pid))
+			&& FPlatformProcess::GetApplicationName(uint32(Pid)).Contains(TEXT("UnrealEditor"));
 	}
 
 	FString NewId()
@@ -189,6 +200,7 @@ void FTriaxisArmoryBridge::Shutdown()
 	{
 		FTSTicker::GetCoreTicker().RemoveTicker(TickHandle);
 		TickHandle.Reset();
+		IFileManager::Get().Delete(*BeatPath(), false, true, true);
 	}
 	for (FPending& Entry : Pending)
 	{
@@ -709,6 +721,15 @@ bool FTriaxisArmoryBridge::OpenInBlender(const FString& BlendFile, FString& OutM
 bool FTriaxisArmoryBridge::Tick(float DeltaTime)
 {
 	const double Now = FPlatformTime::Seconds();
+	if (TakesPart())
+	{
+		if (Now - LastBeat > 2.0)
+		{
+			LastBeat = Now;
+			WriteBeat();
+		}
+		TakeSends();
+	}
 	TArray<FString> Freed;   // .blend files whose windowless import ended: their next queued import may start
 	for (int32 Index = Pending.Num() - 1; Index >= 0; --Index)
 	{
@@ -797,6 +818,116 @@ bool FTriaxisArmoryBridge::Tick(float DeltaTime)
 	return true;
 }
 
+bool FTriaxisArmoryBridge::IsWatched(const TCHAR* CommandLine)
+{
+	for (const TCHAR* Unseen : { TEXT("unattended"), TEXT("RenderOffScreen"), TEXT("nullrhi"), TEXT("buildmachine") })
+	{
+		if (FParse::Param(CommandLine, Unseen))
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
+bool FTriaxisArmoryBridge::TakesPart() const
+{
+	static const bool bWatched = !IsRunningCommandlet() && IsWatched(FCommandLine::Get());
+	return bWatched || !BridgeDirOverride.IsEmpty() || !FPlatformMisc::GetEnvironmentVariable(TEXT("TRIAXIS_ARMORY_BRIDGE")).IsEmpty();
+}
+
+void FTriaxisArmoryBridge::WriteBeat() const
+{
+	using namespace TriaxisArmoryBridgeLocals;
+	if (IsRunningCommandlet() || !FPaths::IsProjectFilePathSet())
+	{
+		return;
+	}
+	const TSharedRef<FJsonObject> Beat = MakeShared<FJsonObject>();
+	Beat->SetNumberField(TEXT("pid"), FPlatformProcess::GetCurrentProcessId());
+	Beat->SetStringField(TEXT("project"), FApp::GetProjectName());
+	Beat->SetStringField(TEXT("project_file"), FPaths::ConvertRelativePathToFull(FPaths::GetProjectFilePath()));
+	Beat->SetStringField(TEXT("engine"), FString::Printf(TEXT("%d.%d"), FEngineVersion::Current().GetMajor(), FEngineVersion::Current().GetMinor()));
+	const TSharedPtr<IPlugin> Plugin = IPluginManager::Get().FindPlugin(TEXT("TriaxisArmory"));
+	Beat->SetStringField(TEXT("plugin"), Plugin.IsValid() ? Plugin->GetDescriptor().VersionName : FString());
+	Beat->SetBoolField(TEXT("takes_sends"), true);   // 1.3.0 and 1.3.1 lack it: their unseen editors beat too, so Blender skips them
+	const double Unix = (FDateTime::UtcNow() - FDateTime(1970, 1, 1)).GetTotalSeconds();
+	Beat->SetNumberField(TEXT("started"), Unix - (FPlatformTime::Seconds() - GStartTime));
+	Beat->SetNumberField(TEXT("time"), Unix);
+	SaveJson(Beat, BeatPath());
+}
+
+FString FTriaxisArmoryBridge::BeatPath() const
+{
+	return FPaths::Combine(GetUnrealsDir(), FString::Printf(TEXT("%u.json"), FPlatformProcess::GetCurrentProcessId()));
+}
+
+int32 FTriaxisArmoryBridge::TakeSends()
+{
+	using namespace TriaxisArmoryBridgeLocals;
+	if (bBuildingSend || !GEditor || UE::IsSavingPackage(nullptr) || IsGarbageCollecting())
+	{
+		return 0;
+	}
+	TArray<FString> Names;
+	IFileManager::Get().FindFiles(Names, *FPaths::Combine(GetToUnrealDir(), TEXT("*.json")), true, false);
+	Names.Sort();
+	int32 Taken = 0;
+	for (const FString& Name : Names)
+	{
+		const FString Path = FPaths::Combine(GetToUnrealDir(), Name);
+		const TSharedPtr<FJsonObject> Request = LoadJson(Path);
+		FString Id;
+		FString Folder;
+		double TargetPid = 0.0;
+		if (!Request.IsValid() || !Request->TryGetStringField(TEXT("id"), Id) || !Request->TryGetStringField(TEXT("folder"), Folder)
+			|| !Request->TryGetNumberField(TEXT("target_pid"), TargetPid) || uint32(TargetPid) != FPlatformProcess::GetCurrentProcessId())
+		{
+			continue;   // another editor's
+		}
+		if (!IFileManager::Get().Delete(*Path, false, true))
+		{
+			continue;
+		}
+		UE_LOG(LogTriaxisArmory, Display, TEXT("Building the Blueprint of send %s from Blender"), *Id);
+		TGuardValue<bool> Building(bBuildingSend, true);   // the progress window ticks this ticker too
+		const FTriaxisBuildResult Built = TriaxisArmoryBlueprint::Build(Folder, true, !GIsAutomationTesting && !FApp::IsUnattended());
+		const TSharedRef<FJsonObject> Answer = MakeShared<FJsonObject>();
+		Answer->SetStringField(TEXT("id"), Id);
+		Answer->SetBoolField(TEXT("ok"), Built.bOk);
+		Answer->SetStringField(TEXT("summary"), Built.Summary);
+		Answer->SetStringField(TEXT("blueprint"), Built.Blueprint ? Built.Blueprint->GetPathName() : FString());
+		TArray<TSharedPtr<FJsonValue>> Messages;
+		FString Text = Built.Summary;
+		for (const FString& Message : Built.Messages)
+		{
+			Messages.Add(MakeShared<FJsonValueString>(Message));
+			UE_LOG(LogTriaxisArmory, Warning, TEXT("%s"), *Message);
+			Text += TEXT("\n") + Message;
+		}
+		Answer->SetArrayField(TEXT("messages"), Messages);
+		SaveJson(Answer, FPaths::Combine(GetResultsDir(), Id + TEXT(".json")));
+		if (Built.bOk)
+		{
+			UE_LOG(LogTriaxisArmory, Display, TEXT("%s"), *Built.Summary);
+		}
+		else
+		{
+			UE_LOG(LogTriaxisArmory, Warning, TEXT("%s"), *Built.Summary);
+		}
+		if (Built.bOk)
+		{
+			NotifyBuilt(Built.Blueprint, Text);
+		}
+		else
+		{
+			Notify(Text, false, 15.0f);
+		}
+		++Taken;
+	}
+	return Taken;
+}
+
 void FTriaxisArmoryBridge::Notify(const FString& Text, bool bSuccess, float Seconds) const
 {
 	if (!FSlateApplication::IsInitialized() || GIsAutomationTesting)
@@ -809,6 +940,27 @@ void FTriaxisArmoryBridge::Notify(const FString& Text, bool bSuccess, float Seco
 	if (TSharedPtr<SNotificationItem> Item = FSlateNotificationManager::Get().AddNotification(Info))
 	{
 		Item->SetCompletionState(bSuccess ? SNotificationItem::CS_Success : SNotificationItem::CS_Fail);
+	}
+}
+
+void FTriaxisArmoryBridge::NotifyBuilt(UBlueprint* Blueprint, const FString& Text) const
+{
+	if (!FSlateApplication::IsInitialized() || GIsAutomationTesting)
+	{
+		return;
+	}
+	FNotificationInfo Info(FText::FromString(Text));
+	Info.ExpireDuration = 20.0f;
+	Info.bUseLargeFont = false;
+	Info.ButtonDetails.Add(FNotificationButtonInfo(NSLOCTEXT("TriaxisArmory", "BuiltToCharacter", "Add to Your Character..."),
+		NSLOCTEXT("TriaxisArmory", "BuiltToCharacterTip", "Brings the weapons, arms and aiming of this Blueprint into your own character's Blueprint."),
+		FSimpleDelegate::CreateLambda([Weak = TWeakObjectPtr<UBlueprint>(Blueprint)]()
+		{
+			TriaxisArmoryTransfer::OpenWindow(Weak.Get(), nullptr);
+		}), SNotificationItem::CS_Success));
+	if (TSharedPtr<SNotificationItem> Item = FSlateNotificationManager::Get().AddNotification(Info))
+	{
+		Item->SetCompletionState(SNotificationItem::CS_Success);
 	}
 }
 
@@ -860,7 +1012,17 @@ void FTriaxisArmoryBridge::CleanOld() const
 	CleanFiles(GetResultsDir(), TEXT("*.json"), Now - FTimespan::FromDays(2));
 	CleanFiles(GetRequestsDir(), TEXT("*"), Now - FTimespan::FromDays(1));
 	CleanFiles(GetTextureCacheDir(), TEXT("*.png"), Now - FTimespan::FromDays(30));
+	CleanFiles(GetToUnrealDir(), TEXT("*"), Now - FTimespan::FromDays(1));
 	TArray<FString> Beats;
+	Files.FindFiles(Beats, *FPaths::Combine(GetUnrealsDir(), TEXT("*.json")), true, false);
+	for (const FString& Beat : Beats)
+	{
+		if (!IsUnrealProcess(FCString::Atoi(*FPaths::GetBaseFilename(Beat))))   // an editor that ended without a word
+		{
+			Files.Delete(*FPaths::Combine(GetUnrealsDir(), Beat));
+		}
+	}
+	Beats.Reset();
 	Files.FindFiles(Beats, *FPaths::Combine(GetBlendersDir(), TEXT("*.json")), true, false);
 	for (const FString& Beat : Beats)
 	{

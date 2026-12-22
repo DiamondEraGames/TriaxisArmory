@@ -44,7 +44,7 @@ struct FTriaxisArmoryExportResult
 };
 
 /**
- * Writes the export folder Blender imports (Docs/Architecture/TriaxisArmory_Plugin.md section 3):
+ * Writes the export folder Blender imports:
  *   manifest.json        the category, settings and per item: asset, mesh file, materials (textures by kind), sockets,
  *                        companion parts (<name>_Glass)
  *   item_<n>.ckmesh      LOD0 in Blender's space; skeletal meshes with their skeleton and skin weights

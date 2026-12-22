@@ -512,6 +512,7 @@ def put_in_hand(scene):
     finally:
         UPDATING = False
     _evaluate(scene)
+    _view_changed(scene)
     note = ""
     if weapon is not None and not _has_grip_socket(scene, weapon):
         note += (" {} has no Grip socket, so its origin is in the palm: add a socket named Grip at the pistol grip "
@@ -520,6 +521,13 @@ def put_in_hand(scene):
         note += " The weapon control has keys in this action: they move it again (press I on it to key the new place)."
     return True, "Put {} in the {} hand.{}".format(weapon.name if weapon else "the weapon",
                                                   "right" if mode == "RIGHT" else "left", note)
+
+
+def _view_changed(scene):
+    """The weapon sits differently in the hand: the game view aims along its sights again."""
+    from . import view
+    view.forget_aims(scene)
+    view.refresh(scene)
 
 
 def _control_keyed(control):
@@ -635,6 +643,7 @@ def remove(scene):
         armory.UPDATING = False
         UPDATING = False
     armory.refresh_visibility(scene)
+    _view_changed(scene)
     playing = armory.current_action(rig_obj) if rig_obj is not None else None
     return True, "Rig removed: the weapons are back at the origin{}.".format(
         "" if rig_obj is None else "; {} keeps its keys and still plays {} (pick its own action in the Action Editor "

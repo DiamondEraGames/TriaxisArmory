@@ -3,12 +3,15 @@
 Send your weapons and attachments from Unity to Blender, ready to animate:
 
 - every weapon at the origin, each with its own action in Blender's Action Editor (no keyframes are added);
-- attachments sorted by kind around every weapon (scopes above, muzzles in front, and so on);
+- attachments sorted by kind around every weapon (scopes above, muzzles in front, and so on), each kind on one shared
+  origin point;
 - **Unhide All** to see and move everything at once;
 - **Assign Rig** puts the weapons in your character's hand: Auto-Rig Pro, Rigify, Mixamo, the Unreal Mannequin
-  and other rigs with hand bones.
+  and other rigs with hand bones;
+- **Game View** shows the weapon as the player sees it, at the hip and aimed in.
 
-It uses the same Blender add-on as TriaxisArmory for Unreal Engine 5, so a .blend can take weapons from both.
+It uses the same Blender add-on as TriaxisArmory for Unreal Engine 5, so a .blend can take weapons from both. The add-on's
+**Send to Unreal** works with Unreal Engine only.
 
 Needs Unity 2022.3 or newer and Blender 4.4 or newer (Windows; macOS and Linux work with Blender's own paths).
 
@@ -17,10 +20,10 @@ Needs Unity 2022.3 or newer and Blender 4.4 or newer (Windows; macOS and Linux w
 Window > Package Manager > **+** > *Add package from git URL...* and paste
 
 ```
-https://github.com/DiamondEraGames/TriaxisArmory.git?path=Unity/com.diamonderagames.triaxisarmory#v1.1.2
+https://github.com/DiamondEraGames/TriaxisArmory.git?path=Unity/com.diamonderagames.triaxisarmory#v1.3.2
 ```
 
-Or download `com.diamonderagames.triaxisarmory-1.1.2.tgz` from the
+Or download `com.diamonderagames.triaxisarmory-1.3.2.tgz` from the
 [Releases](https://github.com/DiamondEraGames/TriaxisArmory/releases) page and use *Add package from tarball...* (or
 *Add package from disk...* and pick this folder's `package.json`). Nothing has to be installed in Blender: Unity starts
 Blender with the add-on itself.
@@ -48,6 +51,9 @@ gets a copy of each attachment, placed by kind, far enough from the weapon to cl
 | Export Grips to Blender | under the back of the weapon |
 | Export Muzzles to Blender | in front of the barrel |
 | Export Other to Blender | to the left of the weapon |
+
+All attachments of one kind sit inside each other with the same origin point (each model's own origin), so the whole kind
+moves onto the weapon in one go. The eye buttons in Blender's panel show one at a time.
 
 Unity menus have no tooltips: **TriaxisArmory > Help...** explains every command, and **Settings...** opens the settings.
 

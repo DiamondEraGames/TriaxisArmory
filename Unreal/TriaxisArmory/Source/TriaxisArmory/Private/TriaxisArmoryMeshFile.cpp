@@ -230,6 +230,115 @@ void TriaxisArmoryMesh::BoneTransformToBlenderMatrix(const FTransform& Transform
 	MultiplyRowMajor(Mapped, TurnZ, OutRowMajor);
 }
 
+FTransform TriaxisArmoryMesh::TransformFromBlenderMatrix(const double RowMajor[16])
+{
+	using namespace TriaxisArmoryMeshLocals;
+	FMatrix M = FMatrix::Identity;
+	for (int32 Row = 0; Row < 3; ++Row)
+	{
+		for (int32 Col = 0; Col < 3; ++Col)
+		{
+			M.M[Col][Row] = AxisSign[Row] * AxisSign[Col] * RowMajor[Row * 4 + Col];
+		}
+		M.M[3][Row] = AxisSign[Row] * RowMajor[Row * 4 + 3] / BlenderPerUnreal;
+	}
+	return FTransform(M);
+}
+
+FTransform TriaxisArmoryMesh::BoneTransformFromBlenderMatrix(const double RowMajor[16])
+{
+	using namespace TriaxisArmoryMeshLocals;
+	static const double TurnBack[16] = {
+		0.0, -1.0, 0.0, 0.0,
+		1.0, 0.0, 0.0, 0.0,
+		0.0, 0.0, 1.0, 0.0,
+		0.0, 0.0, 0.0, 1.0 };
+	double Mapped[16];
+	MultiplyRowMajor(RowMajor, TurnBack, Mapped);
+	return TransformFromBlenderMatrix(Mapped);
+}
+
+void TriaxisArmoryMesh::ToMeshDescription(const FTriaxisMeshData& Data, FMeshDescription& OutMeshDescription)
+{
+	using namespace UE::AnimationCore;
+	FSkeletalMeshAttributes Attributes(OutMeshDescription);
+	Attributes.Register();
+	const int32 NumChannels = FMath::Clamp(Data.UVs.Num(), 1, TriaxisArmoryMeshLocals::MaxUVChannels);
+	TVertexInstanceAttributesRef<FVector2f> UVs = Attributes.GetVertexInstanceUVs();
+	UVs.SetNumChannels(NumChannels);
+	OutMeshDescription.SetNumUVChannels(NumChannels);
+	TVertexAttributesRef<FVector3f> Positions = Attributes.GetVertexPositions();
+	TVertexInstanceAttributesRef<FVector3f> Normals = Attributes.GetVertexInstanceNormals();
+	TVertexInstanceAttributesRef<FVector4f> Colors = Attributes.GetVertexInstanceColors();
+	TPolygonGroupAttributesRef<FName> SlotNames = Attributes.GetPolygonGroupMaterialSlotNames();
+	FSkinWeightsVertexAttributesRef Weights = Attributes.GetVertexSkinWeights();
+
+	const float UnrealPerBlender = float(1.0 / BlenderPerUnreal);
+	OutMeshDescription.ReserveNewVertices(Data.Positions.Num());
+	OutMeshDescription.ReserveNewVertexInstances(Data.CornerVerts.Num());
+	OutMeshDescription.ReserveNewPolygons(Data.FaceSizes.Num());
+	int32 Influence = 0;
+	TArray<FBoneWeight> VertexWeights;
+	for (int32 Index = 0; Index < Data.Positions.Num(); ++Index)
+	{
+		const FVertexID Vertex = OutMeshDescription.CreateVertex();
+		const FVector3f& P = Data.Positions[Index];
+		Positions[Vertex] = FVector3f(P.X, -P.Y, P.Z) * UnrealPerBlender;
+		if (Data.IsSkinned())
+		{
+			VertexWeights.Reset();
+			for (int32 Count = 0; Count < Data.SkinCounts[Index]; ++Count, ++Influence)
+			{
+				VertexWeights.Add(FBoneWeight(FBoneIndexType(Data.SkinBones[Influence]), Data.SkinWeights[Influence]));
+			}
+			Weights.Set(Vertex, VertexWeights);
+		}
+	}
+	TArray<FPolygonGroupID> Groups;
+	for (const FTriaxisMeshGroup& Group : Data.Groups)
+	{
+		const FPolygonGroupID GroupID = OutMeshDescription.CreatePolygonGroup();
+		SlotNames[GroupID] = Group.SlotName;
+		Groups.Add(GroupID);
+	}
+	int32 Corner = 0;
+	TArray<FVertexInstanceID> Instances;
+	for (int32 Face = 0; Face < Data.FaceSizes.Num(); ++Face)
+	{
+		Instances.Reset();
+		TSet<int32, DefaultKeyFuncs<int32>, TInlineSetAllocator<8>> Used;
+		bool bRepeats = false;
+		for (int32 Count = 0; Count < Data.FaceSizes[Face]; ++Count, ++Corner)
+		{
+			bool bAlready = false;
+			Used.Add(Data.CornerVerts[Corner], &bAlready);
+			bRepeats |= bAlready;
+			const FVertexInstanceID Instance = OutMeshDescription.CreateVertexInstance(FVertexID(Data.CornerVerts[Corner]));
+			const FVector3f& N = Data.Normals[Corner];
+			Normals[Instance] = FVector3f(N.X, -N.Y, N.Z);
+			for (int32 Channel = 0; Channel < Data.UVs.Num() && Channel < NumChannels; ++Channel)
+			{
+				const FVector2f& UV = Data.UVs[Channel][Corner];
+				UVs.Set(Instance, Channel, FVector2f(UV.X, 1.0f - UV.Y));
+			}
+			Colors[Instance] = Data.Colors.Num() > 0 ? Data.Colors[Corner] : FVector4f(1.0f, 1.0f, 1.0f, 1.0f);
+			Instances.Add(Instance);
+		}
+		if (!bRepeats)
+		{
+			OutMeshDescription.CreatePolygon(Groups[Data.FaceGroups[Face]], Instances);
+		}
+	}
+	for (const FIntPoint& Edge : Data.HardEdges)
+	{
+		const FEdgeID EdgeID = OutMeshDescription.GetVertexPairEdge(FVertexID(Edge.X), FVertexID(Edge.Y));
+		if (EdgeID != FEdgeID(INDEX_NONE))
+		{
+			Attributes.GetEdgeHardnesses()[EdgeID] = true;
+		}
+	}
+}
+
 TArray<FTransform> TriaxisArmoryMesh::ComponentSpaceRefPose(const FReferenceSkeleton& Skeleton)
 {
 	const TArray<FTransform>& Local = Skeleton.GetRawRefBonePose();

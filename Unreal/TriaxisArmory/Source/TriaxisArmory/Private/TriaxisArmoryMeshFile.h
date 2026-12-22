@@ -74,6 +74,13 @@ namespace TriaxisArmoryMesh
 	void TransformToBlenderMatrix(const FTransform& Transform, double OutRowMajor[16]);
 	/** An Unreal bone's component-space transform as a Blender bone matrix (bone Y along Unreal's bone X). */
 	void BoneTransformToBlenderMatrix(const FTransform& Transform, double OutRowMajor[16]);
+	/** The way back: a Blender matrix (metres, row-major 4x4) as an Unreal transform (cm). */
+	FTransform TransformFromBlenderMatrix(const double RowMajor[16]);
+	/** The way back for bones (bone Y along Unreal's bone X). */
+	FTransform BoneTransformFromBlenderMatrix(const double RowMajor[16]);
+
+	/** Fills an empty mesh description with Data: geometry, material groups (named after Data.Groups) and skin weights. */
+	void ToMeshDescription(const FTriaxisMeshData& Data, FMeshDescription& OutMeshDescription);
 
 	bool Write(const FString& Path, const FTriaxisMeshData& Data, FString& OutError);
 	bool Read(const FString& Path, FTriaxisMeshData& OutData, FString& OutError);
