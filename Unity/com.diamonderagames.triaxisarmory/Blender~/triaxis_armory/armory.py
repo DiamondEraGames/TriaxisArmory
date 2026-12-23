@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Diamond Era Games
+# SPDX-License-Identifier: MIT
 """The armory at work: the weapon control, which weapon is shown, and how the Action Editor switches weapons.
 
 - Every weapon sits at the origin, parented to one bone, TA_Weapon of the armature TA_WeaponControl. Move that bone and

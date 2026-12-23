@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Diamond Era Games
+# SPDX-License-Identifier: MIT
 """Started by Unreal's TriaxisArmory:
 
     blender [file.blend] --python triaxis_armory_launch.py -- --ta-request <Requests/<id>.json> [--ta-quit]

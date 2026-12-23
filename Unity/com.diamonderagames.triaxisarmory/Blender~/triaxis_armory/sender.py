@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Diamond Era Games
+# SPDX-License-Identifier: MIT
 """Send to Unreal, Send to Unity: what the game view shows, as a ready Blueprint or prefab in an open project.
 
 Blender writes one folder into the bridge (see bridge.py) and a request next to it; the Unreal or Unity editor with

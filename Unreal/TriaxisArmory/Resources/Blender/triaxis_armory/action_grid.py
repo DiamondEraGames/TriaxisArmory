@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Diamond Era Games
+# SPDX-License-Identifier: MIT
 """All Actions: every action of the file in one grid that fills the window.
 
 The Action Editor's own dropdown is a short search list. A button right before it (and Shift+A over the Action Editor)

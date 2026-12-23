@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Diamond Era Games
+# SPDX-License-Identifier: MIT
 """Checks a .blend TriaxisArmory imported into and writes a JSON report (Unreal's TriaxisArmory.Blender test reads it).
 
     blender -b --factory-startup <file.blend> --python triaxis_armory_selftest.py -- --report <report.json>

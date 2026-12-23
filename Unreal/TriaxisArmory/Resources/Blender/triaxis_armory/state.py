@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Diamond Era Games
+# SPDX-License-Identifier: MIT
 """TriaxisArmory's data in the .blend: Scene.triaxis_armory (weapons, attachment library, rig settings) and the
 per-object attachment toggle Object.ta_enabled."""
 

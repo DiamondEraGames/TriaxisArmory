@@ -10,7 +10,8 @@ tags = ["Animation", "Import-Export", "Rigging"]
 
 blender_version_min = "4.4.0"
 
-license = ["SPDX:GPL-3.0-or-later"]
+license = ["SPDX:MIT"]
+copyright = ["2026 Diamond Era Games"]
 
 [permissions]
 files = "Read game engine exports, copy textures and save the .blend"

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Diamond Era Games
+# SPDX-License-Identifier: MIT
 """TriaxisArmory's panel: 3D View > Sidebar (N) > TriaxisArmory. Every button says what it does in its tooltip."""
 
 import os

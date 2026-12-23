@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Diamond Era Games
+# SPDX-License-Identifier: MIT
 """Imports an Unreal export (manifest.json + .ckmesh files + textures) into the open .blend.
 
 Weapons: each one at the origin, parented to the weapon control, with its own action (no keyframes). A weapon with

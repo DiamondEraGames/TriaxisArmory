@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Diamond Era Games
+# SPDX-License-Identifier: MIT
 """The .ckmesh file Unreal writes for TriaxisArmory (version 2 adds skin weights).
 
     b"CKBM" | uint32 version | uint32 header bytes | header (UTF-8 JSON) | blocks in the header's "blocks" order

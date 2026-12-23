@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Diamond Era Games
+# SPDX-License-Identifier: MIT
 """Assign Rig: the weapons go into a character's hand (Auto-Rig Pro, Rigify, Unreal Mannequin, Mixamo or any
 armature with hand bones), without changing the rig itself.
 

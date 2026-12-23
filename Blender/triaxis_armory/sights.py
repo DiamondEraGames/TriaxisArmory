@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Diamond Era Games
+# SPDX-License-Identifier: MIT
 """Where a weapon is aimed: the line the eye looks down, from the weapon's own sights or from the scope on it.
 
 A line is (rear point, direction, kind) in the world. In this order:

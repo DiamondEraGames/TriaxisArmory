@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Diamond Era Games
+# SPDX-License-Identifier: MIT
 """TriaxisArmory for Blender: weapons and attachments from Unreal Engine 5, ready to animate on Auto-Rig Pro or
 Rigify characters.
 

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Diamond Era Games
+# SPDX-License-Identifier: MIT
 """Headless test of the TriaxisArmory Blender add-on (no Unreal needed: the exports are made here in Unreal's format).
 
     blender -b --factory-startup --python test_triaxis_armory.py -- --addon <Resources/Blender> --out <folder>

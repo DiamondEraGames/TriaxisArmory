@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Diamond Era Games
+# SPDX-License-Identifier: MIT
 """TriaxisArmory constants and small helpers shared by every module."""
 
 import os

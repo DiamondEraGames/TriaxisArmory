@@ -215,7 +215,7 @@ Unreal: **Edit > Editor Preferences > Plugins > TriaxisArmory**. Unity: **Edit >
 | `Unreal/TriaxisArmory` | The Unreal Engine editor plugin (C++, engine modules only) with the add-on in `Resources/Blender` |
 | `Unity/com.diamonderagames.triaxisarmory` | The Unity package: editor tools, the add-on in `Blender~`, and in `Runtime` the MIT-licensed scripts that go into your game |
 | `Unity/CoreTests` | .NET tests of the Unity package's engine-free core (`dotnet run -c Release -- --addon <folder> --out <folder> --blender <blender.exe>`) |
-| `Blender/triaxis_armory` | The Blender add-on, the master copy (`Blender/tests` holds its headless test) |
+| `Blender/triaxis_armory` | The Blender add-on, the master copy, MIT-licensed (`Blender/tests` holds its headless test) |
 
 The add-on in `Unreal/` and `Unity/` is a copy of `Blender/triaxis_armory`. Change it there and copy it over.
 
@@ -227,10 +227,11 @@ The Unreal tests are under **TriaxisArmory** in the Session Frontend.
 
 Copyright Diamond Era Games.
 
-- The plugin, the editor tools and the Blender add-on: [GPL-3.0-or-later](LICENSE). They never become part of a built game.
-- The Unity scripts that do go into your game (Weapon Aim, in
+- The Blender add-on, every copy of it here and in the 1.4.0 downloads: [MIT](Blender/triaxis_armory/LICENSE).
+- The Unity scripts that go into your game (Weapon Aim, in
   [`Unity/com.diamonderagames.triaxisarmory/Runtime`](Unity/com.diamonderagames.triaxisarmory/Runtime)):
   [MIT](Unity/com.diamonderagames.triaxisarmory/Runtime/LICENSE.md), so you can ship them in any game, commercial ones
   included.
+- The Unreal plugin and the Unity editor tools: [GPL-3.0-or-later](LICENSE). They never become part of a built game.
 - What you make with TriaxisArmory is yours: `.blend` files, Blueprints (Weapon Aim included), prefabs, animations and
   materials.

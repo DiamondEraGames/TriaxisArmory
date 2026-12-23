@@ -151,7 +151,7 @@ Edit > Preferences > **TriaxisArmory** (per user, shared by your projects):
 - Built-in, URP and HDRP projects get their own Lit materials. A material that came from your project stays that material.
 - A whole body in a third-person pose often holds the sight beside its head: aiming then looks from inside the head, just
   as Blender's Game View shows it. For first person, send arms, or hide the head from the player's camera.
-- A `.blend` made with 1.4.0 or older: models that arrived lying on their side stand up the next time you export them.
+- A `.blend` made with 1.3.2 or older: models that arrived lying on their side stand up the next time you export them.
   Attachments you had turned by hand to make up for it need turning back (**Reset Attachment Places**).
 - The bridge folder Unity and Blender share: `%LOCALAPPDATA%\TriaxisArmory\Bridge` on Windows,
   `~/Library/Application Support/TriaxisArmory/Bridge` on macOS, `~/.config/TriaxisArmory/Bridge` on Linux.
@@ -159,7 +159,7 @@ Edit > Preferences > **TriaxisArmory** (per user, shared by your projects):
 ## License
 
 The scripts that go into your game (`Runtime/`: Weapon Aim and a marker component) are under the MIT license, so you can
-ship them in any game, commercial ones included. The editor tools and the Blender add-on are GPL-3.0-or-later; they never
-become part of a build. What you make with them is yours. Details: `LICENSE.md`.
+ship them in any game, commercial ones included. The Blender add-on is under the MIT license too. The editor tools are
+GPL-3.0-or-later; they never become part of a build. What you make with them is yours. Details: `LICENSE.md`.
 
 Diamond Era Games

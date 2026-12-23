@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Diamond Era Games
+# SPDX-License-Identifier: MIT
 """The Blender side of the TriaxisArmory bridge folder (one per Windows user, shared by every Unreal project):
 
     %LOCALAPPDATA%/TriaxisArmory/Bridge  (or $TRIAXIS_ARMORY_BRIDGE)

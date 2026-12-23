@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Diamond Era Games
+# SPDX-License-Identifier: MIT
 """The character for the game engine: its meshes as one skinned mesh in the rest pose, a clean game skeleton, and its animation.
 
 Everything is written in the character's own space (canonical space): the rig's ground point is the origin, +Z is up and

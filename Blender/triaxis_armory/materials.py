@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Diamond Era Games
+# SPDX-License-Identifier: MIT
 """Blender materials from the Unreal materials of an export (manifest "materials" entries).
 
 Unreal says which texture is which (base color, normal, roughness, metallic, packed occlusion-roughness-metallic,

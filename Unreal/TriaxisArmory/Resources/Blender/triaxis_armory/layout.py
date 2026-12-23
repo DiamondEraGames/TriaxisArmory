@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Diamond Era Games
+# SPDX-License-Identifier: MIT
 """Where things go: a weapon's or attachment's forward axis, and the automatic places of attachments around a weapon.
 
 Everything here works in an item's own space (Blender axes, metres). A frame is (forward F, up U, right R = F x U).

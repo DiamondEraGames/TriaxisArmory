@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Diamond Era Games
+# SPDX-License-Identifier: MIT
 """The game view: a camera that shows the weapon the way a player sees it, at the hip and aimed in.
 
 Two objects, both TriaxisArmory's:
