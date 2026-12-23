@@ -81,7 +81,7 @@ public:
 	FString GetBridgeDir() const;
 	/** Tests: a bridge folder of their own, so a Blender the user has open never sees their requests. Empty restores the default. */
 	void SetBridgeDirOverride(const FString& Dir) { BridgeDirOverride = Dir; }
-	/** Resources/Blender of this plugin (the add-on and its launch script), absolute. */
+	/** The folder with the Blender add-on and its launch script, absolute: Resources/Blender, or Content/Python/Blender in the copy from Fab. */
 	FString GetAddonDir() const;
 	FString GetExportsDir() const { return FPaths::Combine(GetBridgeDir(), TEXT("Exports")); }
 	FString GetRequestsDir() const { return FPaths::Combine(GetBridgeDir(), TEXT("Requests")); }

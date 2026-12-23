@@ -1,7 +1,7 @@
 {
 	"FileVersion": 3,
-	"Version": 9,
-	"VersionName": "1.4.0",
+	"Version": 10,
+	"VersionName": "1.4.1",
 	"FriendlyName": "TriaxisArmory",
 	"Description": "Weapons and attachments from Unreal to Blender for animation, and back as a ready character Blueprint. Right-click weapons in the Content Browser > TriaxisArmory > Export Weapons to Blender: each weapon arrives at the origin with its own action. Export Scopes, Lasers/Lights, Underbarrels, Stocks, Grips, Muzzles or Other: every weapon in the file gets them, placed around it by kind. In Blender 4.4 or newer (Sidebar > TriaxisArmory): Unhide All, attachment toggles, Assign Rig for Auto-Rig Pro, Rigify, Mixamo and any rig with hand bones, and a game view with aiming in. Send to Unreal builds a Blueprint with the camera, character, weapons and attachments, and Add to Character Blueprint brings them into your own character. No C++ needed. Editor only.",
 	"Category": "Animation",

@@ -38,7 +38,7 @@ Downloads are on the [Releases](https://github.com/DiamondEraGames/TriaxisArmory
 
 ### Unreal Engine
 
-1. Unzip `TriaxisArmory-Unreal-1.4.0.zip` into your project's `Plugins` folder, so you get
+1. Unzip `TriaxisArmory-Unreal-1.4.1.zip` into your project's `Plugins` folder, so you get
    `YourProject/Plugins/TriaxisArmory/TriaxisArmory.uplugin`. Or copy the `Unreal/TriaxisArmory` folder from this
    repository there.
 2. Open the project. The release zip includes Windows binaries for Unreal Engine 5.8. For another version, your
@@ -50,16 +50,16 @@ Downloads are on the [Releases](https://github.com/DiamondEraGames/TriaxisArmory
 Window > Package Manager > **+** > *Add package from git URL...* and paste:
 
 ```
-https://github.com/DiamondEraGames/TriaxisArmory.git?path=Unity/com.diamonderagames.triaxisarmory#v1.4.0
+https://github.com/DiamondEraGames/TriaxisArmory.git?path=Unity/com.diamonderagames.triaxisarmory#v1.4.1
 ```
 
-Or download `com.diamonderagames.triaxisarmory-1.4.0.tgz` and use *Add package from tarball...*.
+Or download `com.diamonderagames.triaxisarmory-1.4.1.tgz` and use *Add package from tarball...*.
 
 ### Blender (optional)
 
 Only needed if you want exports to arrive in a Blender **you** opened (otherwise the engine opens Blender for you).
 Either click **Install in This Blender** in the add-on's Setup panel once, or install
-`triaxis_armory-1.4.0.zip` with Edit > Preferences > Get Extensions > Install from Disk.
+`triaxis_armory-1.4.1.zip` with Edit > Preferences > Get Extensions > Install from Disk.
 
 ## Quick start
 
@@ -227,7 +227,7 @@ The Unreal tests are under **TriaxisArmory** in the Session Frontend.
 
 Copyright Diamond Era Games.
 
-- The Blender add-on, every copy of it here and in the 1.4.0 downloads: [MIT](Blender/triaxis_armory/LICENSE).
+- The Blender add-on, every copy of it here and in the downloads since 1.4.0: [MIT](Blender/triaxis_armory/LICENSE).
 - The Unity scripts that go into your game (Weapon Aim, in
   [`Unity/com.diamonderagames.triaxisarmory/Runtime`](Unity/com.diamonderagames.triaxisarmory/Runtime)):
   [MIT](Unity/com.diamonderagames.triaxisarmory/Runtime/LICENSE.md), so you can ship them in any game, commercial ones

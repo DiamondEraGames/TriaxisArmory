@@ -71,8 +71,9 @@ namespace DiamondEraGames.TriaxisArmory.Tests
             Assert.IsNull(TriaxisArmoryReceiver.Look(false), "nothing was sent yet");   // the heartbeat: Blender finds this project
             File.SetLastWriteTimeUtc(Directory.GetFiles(Bridge.UnitysDir).Single(), DateTime.UtcNow.AddHours(1));   // this test waits for Blender, so it does not beat again
             string report = Path.Combine(temp, "expected.json"), log = "";
-            string package = Path.GetDirectoryName(TriaxisArmoryCommands.AddonDir);
-            string script = Path.Combine(package, "Tests", "Editor", "SendBack~", "send_back.py");
+            string tests = Path.GetDirectoryName(FileUtil.GetPhysicalPath(UnityEditor.Compilation.CompilationPipeline.GetAssemblyDefinitionFilePathFromAssemblyName(
+                GetType().Assembly.GetName().Name)));
+            string script = Path.Combine(tests, "SendBack~", "send_back.py");
             var info = new System.Diagnostics.ProcessStartInfo(exe, "-b --factory-startup -noaudio --python-exit-code 1 \"" + blend + "\" --python \"" + script +
                 "\" -- --addon \"" + TriaxisArmoryCommands.AddonDir + "\" --out \"" + report + "\"")
                 { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };

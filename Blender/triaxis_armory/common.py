@@ -9,7 +9,7 @@ import time
 import bpy  # type: ignore
 
 ADDON_NAME = "TriaxisArmory"
-ADDON_VERSION = (1, 4, 0)
+ADDON_VERSION = (1, 4, 1)
 LOG_PREFIX = "[TriaxisArmory]"
 
 # (id, label, where it goes, plural for messages). The order of Unreal's menu and of the panel.

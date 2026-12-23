@@ -25,6 +25,7 @@
 #include "TriaxisArmoryParts.h"
 #include "TriaxisArmorySend.h"
 #include "TriaxisArmoryTransfer.h"
+#include "AssetCompilingManager.h"
 #include "AssetToolsModule.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -456,6 +457,7 @@ namespace TriaxisArmorySceneTests
 
 		explicit FTestPlay(UBlueprint* Blueprint)
 		{
+			FAssetCompilingManager::Get().FinishAllCompilation();   // a character does not move while its mesh compiles
 			World = UWorld::CreateWorld(EWorldType::Game, false, TEXT("TriaxisArmoryTest"));
 			GEngine->CreateNewWorldContext(EWorldType::Game).SetCurrentWorld(World);
 			World->InitializeActorsForPlay(FURL());

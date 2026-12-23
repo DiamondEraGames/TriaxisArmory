@@ -225,7 +225,14 @@ FString FTriaxisArmoryBridge::GetBridgeDir() const
 FString FTriaxisArmoryBridge::GetAddonDir() const
 {
 	const TSharedPtr<IPlugin> Plugin = IPluginManager::Get().FindPlugin(TEXT("TriaxisArmory"));
-	return Plugin.IsValid() ? FPaths::ConvertRelativePathToFull(FPaths::Combine(Plugin->GetBaseDir(), TEXT("Resources"), TEXT("Blender"))) : FString();
+	if (!Plugin.IsValid())
+	{
+		return FString();
+	}
+	// Fab wants a plugin's Python files in Content/Python, so the copy from there carries the add-on in that folder.
+	const FString BaseDir = FPaths::ConvertRelativePathToFull(Plugin->GetBaseDir());
+	const FString FromFab = FPaths::Combine(BaseDir, TEXT("Content"), TEXT("Python"), TEXT("Blender"));
+	return FPaths::DirectoryExists(FromFab) ? FromFab : FPaths::Combine(BaseDir, TEXT("Resources"), TEXT("Blender"));
 }
 
 bool FTriaxisArmoryBridge::SamePath(const FString& A, const FString& B)

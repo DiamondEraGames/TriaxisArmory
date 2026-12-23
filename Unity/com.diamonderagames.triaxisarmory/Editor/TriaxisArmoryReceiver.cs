@@ -5,6 +5,7 @@
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using DiamondEraGames.TriaxisArmory.Core;
 using UnityEditor;
 using UnityEditor.SceneManagement;
@@ -20,7 +21,8 @@ namespace DiamondEraGames.TriaxisArmory
     {
         const string StartedKey = "TriaxisArmory.Started";
         static double nextLook, nextBeat;
-        static readonly string Plugin = VersionOf();
+        static string plugin;
+        static string Plugin => plugin ??= VersionOf();
 
         static TriaxisArmoryReceiver()
         {
@@ -32,7 +34,11 @@ namespace DiamondEraGames.TriaxisArmory
         static string VersionOf()
         {
             var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(TriaxisArmoryReceiver).Assembly);
-            return package != null ? package.version : "";
+            if (package != null) return package.version;
+            // in Assets there is no package.json: the add-on beside it has the same version
+            string manifest = Path.Combine(TriaxisArmoryCommands.AddonDir, "triaxis_armory", "blender_manifest.toml");
+            string line = File.Exists(manifest) ? File.ReadLines(manifest).FirstOrDefault(l => l.StartsWith("version")) : null;
+            return line != null ? line.Split('"')[1] : "";
         }
 
         static void Tick()

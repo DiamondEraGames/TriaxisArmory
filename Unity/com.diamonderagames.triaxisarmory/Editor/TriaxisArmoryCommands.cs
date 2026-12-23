@@ -90,21 +90,37 @@ namespace DiamondEraGames.TriaxisArmory
 
         static void Store(PendingList list) => SessionState.SetString(PendingKey, JsonUtility.ToJson(list));
 
-        /// <summary>Where the Blender add-on and its launch script are (the package's Blender~ folder).</summary>
+        /// <summary>The add-on as a zip, in a TriaxisArmory that came as a .unitypackage (beside its Editor folder).</summary>
+        const string AddonZip = "TriaxisArmory_Blender_source.zip";
+        static string addonDir;
+
+        /// <summary>
+        /// Where the Blender add-on and its launch script are: the package's Blender~ folder, or the zip's files, unpacked
+        /// into the project's Library folder.
+        /// </summary>
         public static string AddonDir
         {
             get
             {
+                if (addonDir != null && Directory.Exists(addonDir)) return addonDir;
+                string root = RootDir;
+                if (root.Length == 0) return "";
+                string folder = Path.Combine(root, "Blender~"), zip = Path.Combine(root, AddonZip);
+                if (!Directory.Exists(folder) && File.Exists(zip)) folder = SourceZip.Unpack(zip, Path.Combine("Library", "TriaxisArmory"));
+                return addonDir = folder;
+            }
+        }
+
+        /// <summary>TriaxisArmory's own folder: the package, or the folder in Assets.</summary>
+        static string RootDir
+        {
+            get
+            {
                 var package = UnityEditor.PackageManager.PackageInfo.FindForAssembly(typeof(TriaxisArmoryCommands).Assembly);
-                if (package != null && !string.IsNullOrEmpty(package.resolvedPath))
-                    return Path.Combine(package.resolvedPath, "Blender~");
-                foreach (string guid in AssetDatabase.FindAssets("DiamondEraGames.TriaxisArmory.Editor t:asmdef"))
-                {
-                    string asmdef = Path.GetFullPath(AssetDatabase.GUIDToAssetPath(guid));
-                    string root = Path.GetDirectoryName(Path.GetDirectoryName(asmdef));
-                    if (root != null) return Path.Combine(root, "Blender~");
-                }
-                return "";
+                if (package != null && !string.IsNullOrEmpty(package.resolvedPath)) return package.resolvedPath;
+                string assembly = typeof(TriaxisArmoryCommands).Assembly.GetName().Name;
+                string asmdef = UnityEditor.Compilation.CompilationPipeline.GetAssemblyDefinitionFilePathFromAssemblyName(assembly);
+                return string.IsNullOrEmpty(asmdef) ? "" : Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(asmdef))) ?? "";
             }
         }
 
