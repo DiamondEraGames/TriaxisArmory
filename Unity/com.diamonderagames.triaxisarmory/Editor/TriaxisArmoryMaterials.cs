@@ -13,6 +13,9 @@ using UnityEngine.Rendering;
 
 namespace DiamondEraGames.TriaxisArmory
 {
+#if UNITY_6000_5_OR_NEWER
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     internal static class TriaxisArmoryMaterials
     {
         static readonly string[] BaseMaps = { "_BaseColorMap", "_BaseMap", "_MainTex", "_BaseColorTexture", "_AlbedoMap", "_Albedo", "_DiffuseMap", "_Diffuse" };

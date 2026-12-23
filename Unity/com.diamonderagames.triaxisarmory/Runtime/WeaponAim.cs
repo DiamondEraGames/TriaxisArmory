@@ -314,7 +314,13 @@ namespace DiamondEraGames.TriaxisArmory
 #if ENABLE_LEGACY_INPUT_MANAGER
         static bool IsDown(KeyCode key) => key != KeyCode.None && Input.GetKey(key);
 #elif TRIAXIS_ARMORY_INPUT_SYSTEM && ENABLE_INPUT_SYSTEM
+#if UNITY_6000_5_OR_NEWER
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
         static KeyCode mappedFrom = KeyCode.None;
+#if UNITY_6000_5_OR_NEWER
+        [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
         static Key mapped = Key.None;
 
         static bool IsDown(KeyCode key)

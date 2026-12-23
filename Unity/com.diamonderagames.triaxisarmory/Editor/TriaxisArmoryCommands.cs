@@ -38,6 +38,9 @@ namespace DiamondEraGames.TriaxisArmory
         public List<string> Notes = new List<string>();
     }
 
+#if UNITY_6000_5_OR_NEWER
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     [InitializeOnLoad]
     public static class TriaxisArmoryCommands
     {

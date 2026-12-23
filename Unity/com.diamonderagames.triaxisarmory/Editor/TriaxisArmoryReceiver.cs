@@ -12,6 +12,9 @@ using UnityEngine;
 
 namespace DiamondEraGames.TriaxisArmory
 {
+#if UNITY_6000_5_OR_NEWER
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     [InitializeOnLoad]
     internal static class TriaxisArmoryReceiver
     {

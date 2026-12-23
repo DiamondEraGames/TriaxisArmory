@@ -23,6 +23,9 @@ using System.Text;
 
 namespace DiamondEraGames.TriaxisArmory.Core
 {
+#if UNITY_6000_5_OR_NEWER
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     public static class Bridge
     {
         public static string OverrideDir;   // tests

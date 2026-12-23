@@ -11,6 +11,9 @@ using UnityEngine;
 
 namespace DiamondEraGames.TriaxisArmory
 {
+#if UNITY_6000_5_OR_NEWER
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     public static class TriaxisArmoryFileDialog
     {
         /// <summary>Tests: answers the dialog instead of a person (title, default path) -> chosen path or null.</summary>

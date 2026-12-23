@@ -18,6 +18,9 @@ using Object = UnityEngine.Object;
 
 namespace DiamondEraGames.TriaxisArmory.Tests
 {
+#if UNITY_6000_5_OR_NEWER
+    [Unity.Scripting.LifecycleManagement.NoAutoStaticsCleanup]
+#endif
     public partial class TriaxisArmoryUnityTests
     {
         const float Exact = 0.0002f;   // 0.2 mm
